@@ -124,3 +124,21 @@ public sealed class CapturedRequest
         return Headers.TryGetValue(name, out var values) ? values.FirstOrDefault() : null;
     }
 }
+
+/// <summary>
+/// Content that always fails to serialize, modeling a response body that cannot be
+/// buffered or read (for example a connection reset while the body is copied).
+/// </summary>
+public sealed class FailingContent : HttpContent
+{
+    protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+    {
+        throw new IOException("Simulated response-body failure.");
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = -1;
+        return false;
+    }
+}

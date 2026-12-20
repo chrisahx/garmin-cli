@@ -128,6 +128,51 @@ public class GarminClientTests
         Assert.Equal("req-9", exception.RequestId);
     }
 
+    // T001-TC19 (remediation F2a): a client request must retain status and Retry-After even when the error body fails to buffer.
+    [Fact]
+    public async Task GetAsync_ErrorBodyBufferingFailure_ThrowsWithStatusCodeAndRetryAfter()
+    {
+        var tokenProvider = new MockTokenProvider("tok-1");
+        using var handler = new FakeHttpMessageHandler();
+#pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
+        var response = new HttpResponseMessage((HttpStatusCode)429)
+        {
+            Content = new FailingContent(),
+        };
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+        handler.EnqueueResponse(response);
+#pragma warning restore CA2000
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, tokenProvider);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => client.Transport.GetAsync<List<string>>(ProbePath));
+
+        Assert.Equal(429, exception.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
+        Assert.Contains("429", exception.Message);
+        Assert.Single(handler.Requests);
+    }
+
+    // T001-TC20 (remediation F2b): an unpaired surrogate in an optional error field must not mask the status.
+    [Fact]
+    public async Task GetAsync_UnpairedSurrogateErrorField_ThrowsWithStatusCodeAndSkipsMalformedField()
+    {
+        var tokenProvider = new MockTokenProvider("tok-1");
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueJson("""{"errorCode":"\uD800","requestId":"req-9"}""", HttpStatusCode.BadRequest);
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, tokenProvider);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => client.Transport.GetAsync<List<string>>(ProbePath));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.Null(exception.ErrorCode);
+        Assert.Equal("req-9", exception.RequestId);
+        Assert.Contains("400", exception.Message);
+    }
+
     // T001-TC10 (added): public constructors reject null dependencies.
     [Fact]
     public void Constructor_NullArguments_ThrowsArgumentNullException()

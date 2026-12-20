@@ -76,6 +76,130 @@ public class GarminAuthClientTests
         Assert.Empty(handler.Requests);
     }
 
+    // T001-TC14 (remediation F1): a payload segment with embedded whitespace is not valid base64url.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_PayloadWithEmbeddedWhitespace_ThrowsGarminApiException()
+    {
+        // A permissive decoder ignores the whitespace and would accept this as {"exp":1}.
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText("header.eyJleHAi    OjF9.signature");
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
+    }
+
+    // T001-TC15 (remediation F1): standard-Base64-only characters (+, /) are not valid base64url.
+    [Theory]
+    [InlineData("header.eyJleHAiOjE4OTM0NTYwMDAsInoiOiJ+fn4ifQ.signature")] // decodes to {"exp":1893456000,"z":"~~~"}
+    [InlineData("header.eyJleHAiOjE4OTM0NTYwMDAsInoiOiI/Pz8ifQ.signature")] // decodes to {"exp":1893456000,"z":"???"}
+    public async Task ExchangeApiKeyAsync_PayloadWithStandardBase64Characters_ThrowsGarminApiException(string jwt)
+    {
+        string payloadSegment = jwt.Split('.')[1];
+        Assert.True(
+            payloadSegment.Contains('+') || payloadSegment.Contains('/'),
+            "Fixture must exercise standard-Base64-only characters.");
+
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText(jwt);
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
+    }
+
+    // T001-TC16 (remediation F1): a nonnumeric exp claim is malformed even when the payload is valid base64url.
+    [Theory]
+    [InlineData("""{"exp":"1893456000"}""")]
+    [InlineData("""{"exp":true}""")]
+    public async Task ExchangeApiKeyAsync_NonNumericExp_ThrowsGarminApiException(string payloadJson)
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText(CreateJwtWithRawPayload(payloadJson));
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
+    }
+
+    // T001-TC17 (remediation F1 guard): a valid base64url payload containing '-' and '_' must still be accepted.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_PayloadWithUrlSafeCharacters_ReturnsToken()
+    {
+        const string payloadJson = """{"exp":1893456000,"z":"~~~???"}""";
+        string jwt = CreateJwtWithRawPayload(payloadJson);
+        string payloadSegment = jwt.Split('.')[1];
+        Assert.Contains('-', payloadSegment);
+        Assert.Contains('_', payloadSegment);
+
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText(jwt);
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        GarminToken token = await authClient.ExchangeApiKeyAsync("k");
+
+        Assert.Equal(DateTimeOffset.FromUnixTimeSeconds(1893456000), token.ExpiresAt);
+    }
+
+    // T001-TC18 (remediation F2a): a non-success status must surface as GarminApiException even when the error body fails to buffer.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_ErrorBodyBufferingFailure_ThrowsGarminApiExceptionWithStatus()
+    {
+        using var handler = new FakeHttpMessageHandler();
+#pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
+        handler.EnqueueResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new FailingContent() });
+#pragma warning restore CA2000
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => authClient.ExchangeApiKeyAsync("k"));
+
+        Assert.Equal(401, exception.StatusCode);
+        Assert.Contains("401", exception.Message);
+    }
+
+    // T001-TC21 (remediation F3): malformed-token exceptions carry method/path/status but never credential material.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_MalformedJwt_ExceptionMessageIncludesRequestContextWithoutSecrets()
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText("not-a-jwt");
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => authClient.ExchangeApiKeyAsync("secret-api-key"));
+
+        Assert.Contains("POST", exception.Message);
+        Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
+        Assert.Contains("200", exception.Message);
+        Assert.DoesNotContain("secret-api-key", exception.Message);
+        Assert.DoesNotContain("not-a-jwt", exception.Message);
+    }
+
+    // T001-TC22 (remediation F4): GarminToken's string representation must never expose the bearer token.
+    [Fact]
+    public void GarminTokenToString_RedactsAccessToken()
+    {
+        GarminToken token = new("secret-bearer-value", DateTimeOffset.FromUnixTimeSeconds(1893456000));
+
+        string representation = token.ToString();
+
+        Assert.False(string.IsNullOrWhiteSpace(representation));
+        Assert.DoesNotContain("secret-bearer-value", representation);
+    }
+
+    private static string CreateJwtWithRawPayload(string payloadJson)
+    {
+        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(payloadJson))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
+        return $"header.{encoded}.signature";
+    }
+
     private static string CreateJwt(object payload)
     {
         return $"{EncodeSegment(new { alg = "none", typ = "JWT" })}.{EncodeSegment(payload)}.signature";

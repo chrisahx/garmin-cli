@@ -6,7 +6,11 @@ namespace Garmin.Core;
 /// <summary>A bearer token minted from a Garmin personal API key, with its expiration.</summary>
 /// <param name="AccessToken">The raw JWT bearer token.</param>
 /// <param name="ExpiresAt">Token expiration parsed from the JWT <c>exp</c> claim (UTC).</param>
-public sealed record GarminToken(string AccessToken, DateTimeOffset ExpiresAt);
+public sealed record GarminToken(string AccessToken, DateTimeOffset ExpiresAt)
+{
+    /// <summary>Returns a representation that never exposes the bearer token.</summary>
+    public override string ToString() => $"GarminToken {{ ExpiresAt = {ExpiresAt:O} }}";
+}
 
 /// <summary>
 /// Exchanges a Garmin personal API key for a bearer token (decision D003).
@@ -40,13 +44,17 @@ public sealed class GarminAuthClient
         using var request = new HttpRequestMessage(HttpMethod.Post, TokenPath);
         request.Headers.Authorization = new AuthenticationHeaderValue("ApiKey", apiKey);
 
-        using var response = await _httpClient.SendAsync(request, cancellationToken);
+        using var deadline = GarminTransport.CreateDeadlineSource(_httpClient, cancellationToken);
+        using var response = await _httpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            deadline.Token);
         if (!response.IsSuccessStatusCode)
         {
-            throw await GarminTransport.MapErrorResponseAsync(response, HttpMethod.Post, TokenPath, cancellationToken);
+            throw await GarminTransport.MapErrorResponseAsync(response, HttpMethod.Post, TokenPath, deadline.Token);
         }
 
-        string accessToken = (await response.Content.ReadAsStringAsync(cancellationToken)).Trim();
+        string accessToken = (await response.Content.ReadAsStringAsync(deadline.Token)).Trim();
         return new GarminToken(accessToken, ParseExpiresAt(accessToken, (int)response.StatusCode));
     }
 
@@ -66,6 +74,11 @@ public sealed class GarminAuthClient
     /// <summary>Decodes the base64url payload segment of a JWT.</summary>
     private static byte[] DecodePayload(string payloadSegment, int statusCode)
     {
+        if (!IsBase64UrlSegment(payloadSegment))
+        {
+            throw MalformedToken(statusCode);
+        }
+
         try
         {
             return Convert.FromBase64String(ToBase64(payloadSegment));
@@ -74,6 +87,20 @@ public sealed class GarminAuthClient
         {
             throw MalformedToken(statusCode);
         }
+    }
+
+    /// <summary>True when every character belongs to the unpadded base64url alphabet used by JWT (RFC 4648 section 5).</summary>
+    private static bool IsBase64UrlSegment(string segment)
+    {
+        foreach (char character in segment)
+        {
+            if (!char.IsAsciiLetterOrDigit(character) && character is not ('-' or '_'))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /// <summary>Reads the numeric <c>exp</c> claim (Unix seconds) from a decoded JWT payload.</summary>
@@ -111,7 +138,9 @@ public sealed class GarminAuthClient
 
     private static GarminApiException MalformedToken(int statusCode)
     {
-        return new GarminApiException("The token endpoint did not return a JWT with an exp claim.", statusCode);
+        return new GarminApiException(
+            $"POST {TokenPath} returned HTTP {statusCode}: the token endpoint did not return a JWT with an exp claim.",
+            statusCode);
     }
 
     /// <summary>Converts a base64url segment to standard base64 with padding.</summary>

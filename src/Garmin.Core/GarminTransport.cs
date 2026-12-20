@@ -23,30 +23,44 @@ internal sealed class GarminTransport
     }
 
     /// <summary>Performs an authenticated GET and deserializes the JSON response into <typeparamref name="T"/>.</summary>
-    internal async Task<T> GetAsync<T>(string path, CancellationToken cancellationToken = default)
+    internal Task<T> GetAsync<T>(string path, CancellationToken cancellationToken = default)
     {
-        using var request = await CreateAuthorizedGetAsync(path, cancellationToken);
-        using var response = await SendAsync(request, cancellationToken);
-        if (!response.IsSuccessStatusCode)
+        return SendAuthorizedGetAsync(path, cancellationToken, async (response, deadlineToken) =>
         {
-            throw await MapErrorResponseAsync(response, HttpMethod.Get, path, cancellationToken);
-        }
-
-        Stream stream = await response.Content.ReadAsStreamAsync(cancellationToken);
-        return (await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, cancellationToken))!;
+            Stream stream = await response.Content.ReadAsStreamAsync(deadlineToken);
+            return (await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, deadlineToken))!;
+        });
     }
 
     /// <summary>Performs an authenticated GET and returns the raw response content (non-JSON payloads, e.g. file downloads).</summary>
-    internal async Task<byte[]> GetBytesAsync(string path, CancellationToken cancellationToken = default)
+    internal Task<byte[]> GetBytesAsync(string path, CancellationToken cancellationToken = default)
+    {
+        return SendAuthorizedGetAsync(path, cancellationToken, async (response, deadlineToken) =>
+            await response.Content.ReadAsByteArrayAsync(deadlineToken));
+    }
+
+    /// <summary>
+    /// Sends an authenticated GET under the per-request deadline and maps a non-success response to
+    /// <see cref="GarminApiException"/>; <paramref name="consumeAsync"/> reads the content while the
+    /// deadline and response are still alive.
+    /// </summary>
+    private async Task<TResult> SendAuthorizedGetAsync<TResult>(
+        string path,
+        CancellationToken cancellationToken,
+        Func<HttpResponseMessage, CancellationToken, Task<TResult>> consumeAsync)
     {
         using var request = await CreateAuthorizedGetAsync(path, cancellationToken);
-        using var response = await SendAsync(request, cancellationToken);
+        using var deadline = CreateDeadlineSource(_httpClient, cancellationToken);
+        using var response = await _httpClient.SendAsync(
+            request,
+            HttpCompletionOption.ResponseHeadersRead,
+            deadline.Token);
         if (!response.IsSuccessStatusCode)
         {
-            throw await MapErrorResponseAsync(response, HttpMethod.Get, path, cancellationToken);
+            throw await MapErrorResponseAsync(response, HttpMethod.Get, path, deadline.Token);
         }
 
-        return await response.Content.ReadAsByteArrayAsync(cancellationToken);
+        return await consumeAsync(response, deadline.Token);
     }
 
     /// <summary>Builds a GET carrying Accept: application/json and a freshly obtained bearer token (no caching, D002/D003).</summary>
@@ -59,16 +73,18 @@ internal sealed class GarminTransport
         return request;
     }
 
-    /// <summary>Sends the request with a per-request deadline linked from HttpClient.Timeout and the caller token.</summary>
-    private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+    /// <summary>Creates a per-request deadline linked from HttpClient.Timeout and the caller token.</summary>
+    internal static CancellationTokenSource CreateDeadlineSource(
+        HttpClient httpClient,
+        CancellationToken cancellationToken)
     {
-        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        if (_httpClient.Timeout > TimeSpan.Zero)
+        CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        if (httpClient.Timeout > TimeSpan.Zero)
         {
-            deadline.CancelAfter(_httpClient.Timeout);
+            deadline.CancelAfter(httpClient.Timeout);
         }
 
-        return await _httpClient.SendAsync(request, deadline.Token);
+        return deadline;
     }
 
     /// <summary>Maps a non-success response to <see cref="GarminApiException"/>, capturing the body and Retry-After best-effort.</summary>
@@ -119,6 +135,7 @@ internal sealed class GarminTransport
         return exception is HttpRequestException
             or InvalidOperationException
             or ObjectDisposedException
+            or IOException
             or OperationCanceledException;
     }
 
@@ -173,7 +190,16 @@ internal sealed class GarminTransport
             if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
                 && property.Value.ValueKind == JsonValueKind.String)
             {
-                return property.Value.GetString();
+                try
+                {
+                    return property.Value.GetString();
+                }
+                catch (InvalidOperationException)
+                {
+                    // Malformed UTF-16 (e.g. an unpaired surrogate escape) parses but cannot be
+                    // read; treat this optional field as absent instead of masking the API failure.
+                    return null;
+                }
             }
         }
 
