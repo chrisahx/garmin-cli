@@ -1,0 +1,6 @@
+[
+  {
+    "generic": { "calendarDate": "2026-01-01", "vo2MaxPreciseValue": 47.8, "vo2MaxValue": 48 },
+    "cycling": { "calendarDate": "2026-01-01", "vo2MaxPreciseValue": 45.1, "vo2MaxValue": 45 }
+  }
+]
