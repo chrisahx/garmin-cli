@@ -1,0 +1,13 @@
+[
+  {
+    "activityId": 5000000000,
+    "activityName": "City marathon",
+    "activityType": { "typeKey": "running" },
+    "comments": [
+      {
+        "createDate": "2026-01-02T15:00:00Z",
+        "activityCommentLikeAuthors": [{ "displayname": "pat", "fullname": "Pat Smith" }]
+      }
+    ]
+  }
+]
