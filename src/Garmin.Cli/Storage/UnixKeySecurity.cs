@@ -25,10 +25,14 @@ internal static class UnixKeySecurity
     private const int AT_FDCWD = -100;
     private const int AT_SYMLINK_NOFOLLOW = 0x100;
 
+    // statx request mask (per /usr/include/linux/stat.h): STATX_TYPE 0x1, STATX_MODE 0x2,
+    // STATX_NLINK 0x4, STATX_UID 0x8. Requesting and verifying STATX_TYPE (F2) ensures the
+    // kernel actually returned the file-type bits checked below.
+    private const uint STATX_TYPE = 0x1;
     private const uint STATX_MODE = 0x2;
     private const uint STATX_NLINK = 0x4;
     private const uint STATX_UID = 0x8;
-    private const uint STATX_REQUESTED = STATX_MODE | STATX_NLINK | STATX_UID;
+    private const uint STATX_REQUESTED = STATX_TYPE | STATX_MODE | STATX_NLINK | STATX_UID;
 
     /// <summary>
     /// Validates a key file per D011: regular file, exact mode 0100600, owner == effective UID,
@@ -36,32 +40,66 @@ internal static class UnixKeySecurity
     /// </summary>
     public static void ValidateKeyFile(string path)
     {
+        ValidatePrivateFileCore(path, "Key file");
+    }
+
+    /// <summary>
+    /// Validates a CLI private state file (e.g. <c>garmin.db</c>) under the same D011 policy as a
+    /// key file: regular file, exact mode 0600, owner == effective UID, link count == 1, and no
+    /// symlinked path component.
+    /// </summary>
+    public static void ValidatePrivateFile(string path)
+    {
+        ValidatePrivateFileCore(path, "Private file");
+    }
+
+    /// <summary>
+    /// Validates the file behind an already-opened descriptor (F4), binding the D011 checks to the
+    /// inode actually opened rather than the path: on Linux <c>statx</c> through the kernel's
+    /// <c>/proc/self/fd</c> link stats the open file; on macOS <c>fstat$INODE64</c> does. This
+    /// closes the validate-then-open TOCTOU window a path-based check leaves.
+    /// </summary>
+    public static void ValidateOpenFileDescriptor(IntPtr fileDescriptor, string path)
+    {
+        FileStat stat = OperatingSystem.IsLinux()
+            ? StatLinuxProcFd(fileDescriptor, path)
+            : FstatMacOs(fileDescriptor, path);
+
+        CheckPrivateFileAttributes(stat, path, "Key file");
+    }
+
+    private static void ValidatePrivateFileCore(string path, string description)
+    {
         ArgumentException.ThrowIfNullOrEmpty(path);
         RejectAncestorLinks(path);
-        FileStat stat = Stat(path);
+        CheckPrivateFileAttributes(Stat(path), path, description);
+    }
+
+    private static void CheckPrivateFileAttributes(FileStat stat, string path, string description)
+    {
         uint effectiveUid = GetEffectiveUserId();
 
         if ((stat.Mode & S_IFMT) != S_IFREG)
         {
-            throw new KeySecurityException($"Key file '{path}' is not a regular file.");
+            throw new KeySecurityException($"{description} '{path}' is not a regular file.");
         }
 
         if (stat.Mode != KeyFileMode)
         {
             throw new KeySecurityException(
-                $"Key file '{path}' has mode {Convert.ToString(stat.Mode, 8)}; expected 0600 (owner read/write only).");
+                $"{description} '{path}' has mode {Convert.ToString(stat.Mode, 8)}; expected 0600 (owner read/write only).");
         }
 
         if (stat.Uid != effectiveUid)
         {
             throw new KeySecurityException(
-                $"Key file '{path}' is owned by uid {stat.Uid}; expected effective uid {effectiveUid}.");
+                $"{description} '{path}' is owned by uid {stat.Uid}; expected effective uid {effectiveUid}.");
         }
 
         if (stat.Nlink != 1)
         {
             throw new KeySecurityException(
-                $"Key file '{path}' has link count {stat.Nlink}; expected 1 (hard links are not allowed).");
+                $"{description} '{path}' has link count {stat.Nlink}; expected 1 (hard links are not allowed).");
         }
     }
 
@@ -167,9 +205,9 @@ internal static class UnixKeySecurity
     {
         stat = default;
 
-        // macOS: lstat never follows symlinks, so noFollow is implicit. Only reachable on macOS
-        // (review-only on this Linux host).
-        DarwinStat macBuffer = default;
+        // macOS: lstat$INODE64 never follows symlinks, so noFollow is implicit. Only reachable
+        // on macOS (review-only on this Linux host).
+        DarwinStat64 macBuffer = default;
         if (Lstat(path, ref macBuffer) != 0)
         {
             return false;
@@ -177,6 +215,38 @@ internal static class UnixKeySecurity
 
         stat = new FileStat(macBuffer.StMode, macBuffer.StUid, macBuffer.StNlink);
         return true;
+    }
+
+    private static FileStat StatLinuxProcFd(IntPtr fileDescriptor, string path)
+    {
+        // /proc/self/fd/<n> is a symlink to the open file; statx with flags=0 follows it and
+        // stats the inode behind the descriptor — the file actually opened (F4).
+        string procPath = $"/proc/self/fd/{fileDescriptor.ToInt32()}";
+        StatxBuffer buffer = default;
+        if (Statx(AT_FDCWD, procPath, flags: 0, STATX_REQUESTED, ref buffer) != 0)
+        {
+            throw StatFailedException(path);
+        }
+
+        if ((buffer.StxMask & STATX_REQUESTED) != STATX_REQUESTED)
+        {
+            throw new KeySecurityException($"statx did not return all requested fields for '{path}'.");
+        }
+
+        return new FileStat(buffer.StxMode, buffer.StxUid, buffer.StxNlink);
+    }
+
+    private static FileStat FstatMacOs(IntPtr fileDescriptor, string path)
+    {
+        // macOS: fstat$INODE64 stats the open descriptor directly (F4). Review-only on this
+        // Linux host; symbol availability on macOS arm64 is unverified here.
+        DarwinStat64 buffer = default;
+        if (Fstat(fileDescriptor.ToInt32(), ref buffer) != 0)
+        {
+            throw StatFailedException(path);
+        }
+
+        return new FileStat(buffer.StMode, buffer.StUid, buffer.StNlink);
     }
 
     private static IEnumerable<string> EnumerateComponents(string fullPath)
@@ -210,13 +280,13 @@ internal static class UnixKeySecurity
     [StructLayout(LayoutKind.Sequential, Size = 256)]
     private struct StatxBuffer
     {
-        // Field order/offsets verified empirically against stat(1) on Linux x86_64
-        // (glibc struct statx): mask@0, blksize@8, attributes@12, nlink@16, uid@20,
-        // gid@24, mode@28. Size = 256 covers the full kernel struct so the call can never
-        // write past the buffer.
-        public ulong StxMask;
+        // Field order/offsets per /usr/include/linux/stat.h (struct statx): stx_mask u32@0,
+        // stx_blksize u32@4, stx_attributes u64@8, stx_nlink u32@16, stx_uid u32@20,
+        // stx_gid u32@24, stx_mode u16@28. Verified on the x86_64 test host. Size = 256 covers
+        // the full kernel struct so the call can never write past the buffer.
+        public uint StxMask;
         public uint StxBlksize;
-        public uint StxAttributes;
+        public ulong StxAttributes;
         public uint StxNlink;
         public uint StxUid;
         public uint StxGid;
@@ -225,15 +295,18 @@ internal static class UnixKeySecurity
     }
 
     [StructLayout(LayoutKind.Sequential, Size = 256)]
-    private struct DarwinStat
+    private struct DarwinStat64
     {
-        // Leading fields of the macOS struct stat (offsets: dev@0, ino@8, mode@16,
-        // nlink@18, uid@20, gid@24). Size = 256 covers the full struct so the call can
-        // never write past the buffer. Only reachable on macOS (review-only on this host).
-        public long StDev;
-        public ulong StIno;
+        // __DARWIN_STRUCT_STAT64 (XNU bsd/sys/stat.h), the struct lstat$INODE64/fstat$INODE64
+        // fill when __DARWIN_64_BIT_INO_T is set. Field widths per XNU bsd/sys/_types.h:
+        // dev_t st_dev@0 (__int32_t), mode_t st_mode@4 (__uint16_t), nlink_t st_nlink@6
+        // (__uint16_t), __darwin_ino64_t st_ino@8 (__uint64_t), uid_t st_uid@16 (__uint32_t),
+        // gid_t st_gid@20 (__uint32_t). Size = 256 covers the full struct so the call can never
+        // write past the buffer. Only reachable on macOS (review-only on this host).
+        public int StDev;
         public ushort StMode;
         public ushort StNlink;
+        public ulong StIno;
         public uint StUid;
         public uint StGid;
     }
@@ -241,8 +314,13 @@ internal static class UnixKeySecurity
     [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
     private static extern int Statx(int dirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, ref StatxBuffer buffer);
 
-    [DllImport("libc", EntryPoint = "lstat", SetLastError = true)]
-    private static extern int Lstat([MarshalAs(UnmanagedType.LPUTF8Str)] string path, ref DarwinStat buffer);
+    // macOS resolves lstat/fstat through libSystem explicitly ("libc" is the glibc/musl name).
+    // The $INODE64 entry points fill the 64-bit-inode __DARWIN_STRUCT_STAT64 layout (F1).
+    [DllImport("libSystem.dylib", EntryPoint = "lstat$INODE64", SetLastError = true)]
+    private static extern int Lstat([MarshalAs(UnmanagedType.LPUTF8Str)] string path, ref DarwinStat64 buffer);
+
+    [DllImport("libSystem.dylib", EntryPoint = "fstat$INODE64", SetLastError = true)]
+    private static extern int Fstat(int fileDescriptor, ref DarwinStat64 buffer);
 
     [DllImport("libc", EntryPoint = "geteuid", SetLastError = true)]
     private static extern uint GetEuid();

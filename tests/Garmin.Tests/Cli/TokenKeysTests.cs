@@ -21,6 +21,19 @@ public sealed class TokenKeysTests
 
     private static Dictionary<string, string?> EmptyEnvironment() => new();
 
+    /// <summary>D020 store-scoped native entry name for the default test database path.</summary>
+    private static string NativeEntry(TempDirectory temp) =>
+        "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data", "garmin.db"));
+
+    private static TokenKeys NewTokenKeysForDb(
+        TempDirectory temp,
+        string dataDir,
+        Func<INativeTokenStore> createNativeStore) =>
+        new(
+            new FileTokenKey(temp.Combine(dataDir, "garmin.db"), temp.Combine("config")),
+            static () => null,
+            createNativeStore);
+
     // ---- T007-TC05(a): valid env key -> External, never deleted on logout path ----
 
     [Fact]
@@ -47,20 +60,25 @@ public sealed class TokenKeysTests
     public void Delete_ExternalProvider_NeverDeletesTheKey()
     {
         using TempDirectory temp = new();
+        string environmentKeyValue = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
         Dictionary<string, string?> environment = new()
         {
-            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+            [TokenKeys.EnvironmentKeyVariable] = environmentKeyValue,
         };
         FakeNativeTokenStore native = new();
-        native.Set(TokenKeys.NativeEntryName, RandomNumberGenerator.GetBytes(32));
+        native.Set(NativeEntry(temp), RandomNumberGenerator.GetBytes(32));
         FileTokenKey fileKey = NewFileTokenKey(temp);
+        byte[] existingFileKey = fileKey.CreateNew();
         TokenKeys keys = NewTokenKeys(temp, environment, () => native);
 
         keys.Delete(KeyProvider.External);
 
-        // The unrelated native entry survives and no file key is touched.
-        Assert.NotNull(native.GetBytes(TokenKeys.NativeEntryName));
-        Assert.False(File.Exists(fileKey.KeyFilePath));
+        // F7/TC05 strengthening: an External logout preserves the env value (TokenKeys never
+        // writes env), the pre-existing file key, and any native entries.
+        Assert.Equal(environmentKeyValue, environment[TokenKeys.EnvironmentKeyVariable]);
+        Assert.NotNull(native.GetBytes(NativeEntry(temp)));
+        Assert.True(File.Exists(fileKey.KeyFilePath));
+        Assert.Equal(existingFileKey, fileKey.TryLoad());
     }
 
     // ---- T007-TC05(b): invalid env key -> hard failure, no fallback ----
@@ -185,7 +203,7 @@ public sealed class TokenKeysTests
 
         byte[] nativeKey = RandomNumberGenerator.GetBytes(32);
         FakeNativeTokenStore native = new();
-        native.Set(TokenKeys.NativeEntryName, nativeKey);
+        native.Set(NativeEntry(temp), nativeKey);
         TokenKeys keys = NewTokenKeys(temp, environment, () => native);
 
         byte[] loaded = keys.Load(KeyProvider.Native);
@@ -195,7 +213,63 @@ public sealed class TokenKeysTests
 
         // Loading is pure: the provider and the stored key are unchanged afterwards.
         Assert.Equal(nativeKey, keys.Load(KeyProvider.Native));
-        Assert.Equal(nativeKey, native.GetBytes(TokenKeys.NativeEntryName));
+        Assert.Equal(nativeKey, native.GetBytes(NativeEntry(temp)));
+    }
+
+    // ---- F9/D020: store-scoped native entries ----
+
+    [Fact]
+    public void Select_NativeProvider_StoresUnderTheStoreScopedEntry()
+    {
+        using TempDirectory temp = new();
+        FakeNativeTokenStore native = new();
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => native);
+
+        KeySelection selection = keys.Select();
+
+        Assert.Equal(KeyProvider.Native, selection.Provider);
+        Assert.NotNull(native.GetBytes(NativeEntry(temp)));
+    }
+
+    [Fact]
+    public void Delete_NativeProvider_DeletesOnlyThisStoresEntry()
+    {
+        // D020: two stores share one fake native store; store A's logout must not touch B.
+        using TempDirectory temp = new();
+        FakeNativeTokenStore native = new();
+        string entryA = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data-a", "garmin.db"));
+        string entryB = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data-b", "garmin.db"));
+        native.Set(entryA, RandomNumberGenerator.GetBytes(32));
+        native.Set(entryB, RandomNumberGenerator.GetBytes(32));
+
+        TokenKeys keysA = NewTokenKeysForDb(temp, "data-a", () => native);
+
+        keysA.Delete(KeyProvider.Native);
+
+        Assert.Null(native.GetBytes(entryA));
+        Assert.NotNull(native.GetBytes(entryB));
+    }
+
+    [Fact]
+    public void Select_NativeProvider_TwoStores_GetDistinctEntriesWithoutOverwrite()
+    {
+        // D020: a second store's Native login must not overwrite the first store's key.
+        using TempDirectory temp = new();
+        FakeNativeTokenStore native = new();
+        TokenKeys keysA = NewTokenKeysForDb(temp, "data-a", () => native);
+        TokenKeys keysB = NewTokenKeysForDb(temp, "data-b", () => native);
+
+        KeySelection selectionA = keysA.Select();
+        KeySelection selectionB = keysB.Select();
+
+        Assert.Equal(KeyProvider.Native, selectionA.Provider);
+        Assert.Equal(KeyProvider.Native, selectionB.Provider);
+
+        string entryA = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data-a", "garmin.db"));
+        string entryB = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data-b", "garmin.db"));
+        Assert.Equal(selectionA.Key, native.GetBytes(entryA));
+        Assert.Equal(selectionB.Key, native.GetBytes(entryB));
+        Assert.NotEqual(selectionA.Key, selectionB.Key);
     }
 
     [Fact]
@@ -248,12 +322,12 @@ public sealed class TokenKeysTests
     {
         using TempDirectory temp = new();
         FakeNativeTokenStore native = new();
-        native.Set(TokenKeys.NativeEntryName, RandomNumberGenerator.GetBytes(32));
+        native.Set(NativeEntry(temp), RandomNumberGenerator.GetBytes(32));
         TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => native);
 
         keys.Delete(KeyProvider.Native);
 
-        Assert.Null(native.GetBytes(TokenKeys.NativeEntryName));
+        Assert.Null(native.GetBytes(NativeEntry(temp)));
     }
 
     [Fact]

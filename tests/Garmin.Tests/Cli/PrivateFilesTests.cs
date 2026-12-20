@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using Garmin.Cli.Storage;
 
 namespace Garmin.Tests.Cli;
@@ -192,6 +193,36 @@ public sealed class PrivateFilesTests
         File.CreateSymbolicLink(link, target);
 
         Assert.Throws<KeySecurityException>(() => UnixKeySecurity.ValidateKeyFile(link));
+    }
+
+    [Fact]
+    public void RawOpen_WithProductionCreateFlags_RejectsSymlinkedFinalComponent()
+    {
+        // F2 regression: demonstrate that O_NOFOLLOW engages at the open(2) layer itself,
+        // bypassing the RejectLink pre-validation. The x86_64 constants are verified against
+        // this host's UAPI headers; other architectures are source-verified only.
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        string target = temp.Combine("target.bin");
+        string link = temp.Combine("link.bin");
+        File.WriteAllBytes(target, [0]);
+        File.CreateSymbolicLink(link, target);
+
+        int createFd = PrivateFiles.OpenUnixRawForTests(link, PrivateFiles.ExclusiveCreateFlagsUnix, 0x180);
+
+        // The production create-flag set refuses the symlink. Linux reports EEXIST (not ELOOP)
+        // for O_CREAT|O_EXCL|O_NOFOLLOW against a symlinked final component (verified on host).
+        Assert.True(createFd < 0, "open with O_NOFOLLOW must not follow a symlinked final component");
+        Assert.Equal(17, Marshal.GetLastPInvokeError()); // EEXIST on Linux
+
+        // The read-path flag set refuses the symlink with the classic O_NOFOLLOW errno.
+        int readFd = PrivateFiles.OpenUnixRawForTests(link, PrivateFiles.ReadFlagsUnix, 0);
+        Assert.True(readFd < 0, "O_NOFOLLOW read-open must not follow a symlinked final component");
+        Assert.Equal(40, Marshal.GetLastPInvokeError()); // ELOOP on Linux
     }
 
     [Fact]

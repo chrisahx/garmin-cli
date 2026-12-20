@@ -132,6 +132,71 @@ public sealed class FileTokenKeyTests
     }
 
     [Fact]
+    public void TryLoad_RejectsInsecureKeysDirectory()
+    {
+        // F4 regression: the keys/ directory must be re-validated on EVERY load — a valid 0600
+        // key inside a world-writable directory is not safe to trust.
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        FileTokenKey key = new(temp.Combine("data", "garmin.db"), temp.Combine("config"));
+        key.CreateNew();
+
+        string keysDirectory = Path.GetDirectoryName(key.KeyFilePath)!;
+        File.SetUnixFileMode(keysDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+
+        Assert.Throws<KeySecurityException>(() => key.TryLoad());
+    }
+
+    [Fact]
+    public void Delete_RejectsRedirectedAncestorAndPreservesTheRealKey()
+    {
+        // F4 regression: Delete must reject redirected ancestors consistently with load, so a
+        // symlinked config root cannot make logout delete a different file.
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        string realConfig = temp.Combine("real-config");
+        string databasePath = temp.Combine("data", "garmin.db");
+        FileTokenKey key = new(databasePath, realConfig);
+        key.CreateNew();
+
+        string linkConfig = temp.Combine("link-config");
+        Directory.CreateSymbolicLink(linkConfig, realConfig);
+        FileTokenKey viaLink = new(databasePath, linkConfig);
+
+        Assert.Throws<KeySecurityException>(() => viaLink.Delete());
+        Assert.True(File.Exists(key.KeyFilePath), "the real key file must survive a rejected redirected delete");
+    }
+
+    [Fact]
+    public void TryLoad_TruncatedKeyFile_ThrowsAndZeroizes()
+    {
+        // F8 regression: a partially read key buffer must be zeroized on the exceptional path
+        // (the zeroization itself is not externally observable; this pins the contract failure).
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        FileTokenKey key = new(temp.Combine("data", "garmin.db"), temp.Combine("config"));
+        key.CreateNew();
+
+        // Simulate a truncated key file: 16 readable bytes instead of 32.
+        File.WriteAllBytes(key.KeyFilePath, new byte[16]);
+
+        Assert.Throws<InvalidDataException>(() => key.TryLoad());
+    }
+
+    [Fact]
     public void CreateNew_RejectsSymlinkedAncestorDirectory()
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())

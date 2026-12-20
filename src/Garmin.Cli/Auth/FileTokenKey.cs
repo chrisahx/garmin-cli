@@ -1,8 +1,6 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
-using System.Security.AccessControl;
 using System.Security.Cryptography;
-using System.Security.Principal;
 using System.Text;
 using Garmin.Cli.Storage;
 
@@ -28,6 +26,7 @@ internal sealed class FileTokenKey
     private const int SymlinkResolutionLimit = 64;
 
     private readonly string _keyFilePath;
+    private readonly string _storeId;
 
     public FileTokenKey(string databasePath)
         : this(databasePath, ResolveConfigRoot())
@@ -38,15 +37,22 @@ internal sealed class FileTokenKey
     {
         ArgumentException.ThrowIfNullOrEmpty(databasePath);
         ArgumentException.ThrowIfNullOrEmpty(configRoot);
+        _storeId = ComputeStoreId(databasePath);
         _keyFilePath = Path.Combine(
             configRoot,
             AppDirectoryName,
             KeysDirectoryName,
-            ComputeStoreId(databasePath) + KeyFileExtension);
+            _storeId + KeyFileExtension);
     }
 
     /// <summary>Absolute path of the key file for this database.</summary>
     public string KeyFilePath => _keyFilePath;
+
+    /// <summary>
+    /// The store-id: lowercase-hex SHA-256 of the canonicalized database path (D011). Used for the
+    /// key file name and, per D020, as the suffix of this store's native key entry.
+    /// </summary>
+    public string StoreId => _storeId;
 
     /// <summary>
     /// The store-id: lowercase-hex SHA-256 of the canonicalized database path (D011).
@@ -69,7 +75,10 @@ internal sealed class FileTokenKey
             return null;
         }
 
-        Validate();
+        // F4: the keys/ directory is re-validated on EVERY load — a valid 0600 key inside a
+        // world-writable directory is not safe to trust. ReadKey then binds the file validation to
+        // the inode actually opened (no-follow open), closing the validate-then-open TOCTOU window.
+        ValidateKeysDirectories();
         return ReadKey();
     }
 
@@ -101,6 +110,16 @@ internal sealed class FileTokenKey
     /// </summary>
     public void Delete()
     {
+        // F4: consistent with load — reject redirected ancestors and validate the keys directory
+        // before deleting, so a symlinked config root cannot make logout delete a different store's
+        // key. Idempotent: an already-absent key is a no-op once the path is unredirected.
+        PrivateFiles.RejectLink(_keyFilePath);
+        if (!File.Exists(_keyFilePath))
+        {
+            return;
+        }
+
+        ValidateKeysDirectories();
         File.Delete(_keyFilePath);
     }
 
@@ -143,6 +162,28 @@ internal sealed class FileTokenKey
         PrivateFiles.EnsurePrivateDirectory(keysDirectory);
     }
 
+    private void ValidateKeysDirectories()
+    {
+        string keysDirectory = Path.GetDirectoryName(_keyFilePath)!;
+        string appDirectory = Path.GetDirectoryName(keysDirectory)!;
+
+        if (OperatingSystem.IsWindows())
+        {
+            PrivateFiles.ValidateWindowsOwnerOnlyDirectory(appDirectory);
+            PrivateFiles.ValidateWindowsOwnerOnlyDirectory(keysDirectory);
+        }
+        else if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            UnixKeySecurity.ValidatePrivateDirectory(appDirectory);
+            UnixKeySecurity.ValidatePrivateDirectory(keysDirectory);
+        }
+        else
+        {
+            throw new PlatformNotSupportedException(
+                $"File-backed keys are not supported on {RuntimeInformation.OSDescription}.");
+        }
+    }
+
     private void WriteKeyFile(byte[] key)
     {
         // PrivateFiles.CreatePrivateFileExclusively: open(O_WRONLY|O_CREAT|O_EXCL|O_NOFOLLOW|O_NONBLOCK, 0600)
@@ -158,9 +199,32 @@ internal sealed class FileTokenKey
         // OpenPrivateFileForRead: O_NOFOLLOW|O_NONBLOCK on Unix (a planted link or FIFO cannot
         // hang or redirect the CLI); a managed read-only open on Windows.
         using FileStream stream = PrivateFiles.OpenPrivateFileForRead(_keyFilePath);
+
+        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
+        {
+            // F4: bind validation to the inode actually opened, not just the path.
+            UnixKeySecurity.ValidateOpenFileDescriptor(stream.SafeFileHandle.DangerousGetHandle(), _keyFilePath);
+        }
+
         byte[] key = new byte[KeySizeInBytes];
-        stream.ReadExactly(key);
-        return key;
+        try
+        {
+            stream.ReadExactly(key);
+            return key;
+        }
+        catch (EndOfStreamException exception)
+        {
+            // F8: a partially-populated key buffer must never escape; zeroize it before surfacing.
+            CryptographicOperations.ZeroMemory(key);
+            throw new InvalidDataException(
+                $"Key file '{_keyFilePath}' is truncated; expected {KeySizeInBytes} bytes.",
+                exception);
+        }
+        catch
+        {
+            CryptographicOperations.ZeroMemory(key);
+            throw;
+        }
     }
 
     private void Validate()
@@ -183,66 +247,18 @@ internal sealed class FileTokenKey
     [SupportedOSPlatform("windows")]
     private void ValidateWindowsKeyFile()
     {
-        // Review-only on this Linux host: exercises FileSecurity ACL validation per D011.
-        FileSecurity security = new FileInfo(_keyFilePath).GetAccessControl(AccessControlSections.All);
-        SecurityIdentifier currentUser = WindowsIdentity.GetCurrent().User
-            ?? throw new KeySecurityException("Cannot determine the current Windows user.");
-
-        if (!security.AreAccessRulesProtected)
-        {
-            throw new KeySecurityException(
-                $"Key file '{_keyFilePath}' has inherited access rules; expected an owner-only protected ACL.");
-        }
-
-        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner
-            || !owner.Equals(currentUser))
-        {
-            throw new KeySecurityException(
-                $"Key file '{_keyFilePath}' is not owned by the current user.");
-        }
-
-        foreach (AuthorizationRule rule in security.GetAccessRules(
-                     includeExplicit: true,
-                     includeInherited: false,
-                     typeof(SecurityIdentifier)))
-        {
-            ValidateAccessRule(rule, currentUser);
-        }
-    }
-
-    [SupportedOSPlatform("windows")]
-    private void ValidateAccessRule(AuthorizationRule rule, SecurityIdentifier currentUser)
-    {
-        if (rule is not AccessRule accessRule)
-        {
-            throw new KeySecurityException(
-                $"Key file '{_keyFilePath}' has an unexpected access rule type ('{rule.GetType().Name}').");
-        }
-
-        if (accessRule.AccessControlType != AccessControlType.Allow)
-        {
-            return; // Deny and audit rules are not grants; only Allow rules can leak access.
-        }
-
-        if (accessRule.IdentityReference is SecurityIdentifier ruleSid && ruleSid.Equals(currentUser))
-        {
-            return; // The owner's own entry is expected in an owner-only ACL.
-        }
-
-        throw new KeySecurityException(
-            $"Key file '{_keyFilePath}' grants access to another principal ('{accessRule.IdentityReference}'); expected an owner-only ACL.");
+        // F3: validate with the Owner|Access sections (not All) via the shared owner-only validator.
+        PrivateFiles.ValidateWindowsOwnerOnlyFile(_keyFilePath, "Key file");
     }
 
     private static string Canonicalize(string path)
     {
         string fullPath = Path.GetFullPath(path);
-        if (OperatingSystem.IsWindows())
-        {
-            // Windows path comparison is case-insensitive; normalize to lower case (D011).
-            return fullPath.ToLowerInvariant();
-        }
 
-        return ResolveSymlinkedComponents(fullPath, depth: 0);
+        // F3: resolve symlinked components on every platform (the store-id must not change when a
+        // path reaches the same file through a link), then case-normalize on Windows (D011).
+        string resolved = ResolveSymlinkedComponents(fullPath, depth: 0);
+        return OperatingSystem.IsWindows() ? resolved.ToLowerInvariant() : resolved;
     }
 
     private static string ResolveSymlinkedComponents(string fullPath, int depth)

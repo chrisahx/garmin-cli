@@ -94,6 +94,35 @@ public sealed class TokenCipherTests
     }
 
     [Fact]
+    public void Encrypt_BlobSlices_AreIndependentlyDecryptableByTheBclCipher()
+    {
+        // F7/TC04 strengthening: decrypt the specified blob slices with BCL AesGcm and the
+        // literal approved AAD, so a nonce/tag role swap in the cipher cannot pass.
+        using var cipher = new TokenCipher(Key);
+        EncryptedSecretRecord record = SampleRecord();
+        byte[] expectedPlaintext = JsonSerializer.SerializeToUtf8Bytes(
+            record,
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        byte[] blob = cipher.Encrypt(record);
+
+        byte[] nonce = blob[..12];
+        byte[] tag = blob[12..28];
+        byte[] ciphertext = blob[28..];
+        Assert.Equal(expectedPlaintext.Length, ciphertext.Length);
+
+        using AesGcm aes = new(Key, 16);
+        byte[] plaintext = new byte[ciphertext.Length];
+        aes.Decrypt(nonce, ciphertext, tag, plaintext, Encoding.UTF8.GetBytes("Garmin.Cli tokens v1"));
+        Assert.Equal(expectedPlaintext, plaintext);
+
+        // Swapped roles cannot work: the tag slice is not a valid nonce size, and a 12-byte
+        // tag slice is not a valid tag size.
+        Assert.Throws<ArgumentException>(() => aes.Decrypt(tag, ciphertext, nonce, new byte[ciphertext.Length], Encoding.UTF8.GetBytes("Garmin.Cli tokens v1")));
+        Assert.Throws<ArgumentException>(() => aes.Decrypt(nonce, ciphertext, tag[..12], new byte[ciphertext.Length], Encoding.UTF8.GetBytes("Garmin.Cli tokens v1")));
+    }
+
+    [Fact]
     public void Encrypt_SamePlaintextTwice_ProducesDifferentBlobs()
     {
         using var cipher = new TokenCipher(Key);

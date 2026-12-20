@@ -61,6 +61,10 @@ public sealed class LocalStoreTests
         Assert.False(secondTask.IsCompleted, "second caller must block while the first holds the lock");
 
         await Task.Delay(300); // first holds past several retry intervals
+
+        // F7/TC02 regression: re-check immediately before releasing — the second caller must
+        // still be blocked at the moment of release, not merely at first observation.
+        Assert.False(secondTask.IsCompleted, "second caller must still be blocked immediately before release");
         await first.DisposeAsync();
 
         await using StateLock second = await secondTask;
@@ -97,6 +101,117 @@ public sealed class LocalStoreTests
     }
 
     [Fact]
+    public async Task TwoStoresAlternatingLocks_SecondStoreLogoutIsVisibleToFirstStore()
+    {
+        // F5 regression: a lifetime tracking context would serve A's GetCredentials from the
+        // identity map (stale row) even after B deleted it under the lock.
+        using TempDirectory temp = new();
+        using LocalStore storeA = new(temp.Path);
+        using LocalStore storeB = new(temp.Path);
+        await storeA.OpenAsync();
+        await storeB.OpenAsync();
+
+        await using (StateLock _ = await storeA.LockAsync())
+        {
+            storeA.SaveCredentials([1], KeyProvider.Native);
+        }
+
+        await using (StateLock _ = await storeB.LockAsync())
+        {
+            storeB.BeginLogout();
+            storeB.ClearKeyCleanup();
+        }
+
+        await using (StateLock _ = await storeA.LockAsync())
+        {
+            // A must observe B's committed deletion (fresh database state, not a tracked entity).
+            Assert.Null(storeA.GetCredentials());
+
+            // A cleared cleanup must not keep blocking A: re-login succeeds immediately.
+            storeA.SaveCredentials([2], KeyProvider.Native);
+            Assert.NotNull(storeA.GetCredentials());
+        }
+    }
+
+    [Fact]
+    public async Task BeginLogout_DerivesCleanupProviderFromThePersistedRow()
+    {
+        // F5 regression: the cleanup intent must follow the persisted credentials row (derived,
+        // never inferred or caller-supplied). The persisted row records File.
+        using TempDirectory temp = new();
+        using LocalStore store = new(temp.Path);
+        await store.OpenAsync();
+        store.SaveCredentials([1], KeyProvider.File);
+
+        store.BeginLogout();
+
+        KeyCleanupRow? cleanup = store.GetPendingKeyCleanup();
+        Assert.NotNull(cleanup);
+        Assert.Equal((int)KeyProvider.File, cleanup.KeyProvider);
+    }
+
+    [Fact]
+    public async Task OpenAsync_CreatesDatabaseWithOwnerOnlyMode()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        using LocalStore store = new(temp.Combine("data"));
+        await store.OpenAsync();
+
+        // F6 regression: garmin.db holds encrypted secrets; it must be 0600 from creation.
+        Assert.Equal(
+            UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            File.GetUnixFileMode(store.DatabasePath));
+    }
+
+    [Fact]
+    public async Task LockAsync_CreatesLockFileWithOwnerOnlyMode()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        using LocalStore store = new(temp.Combine("data"));
+        await store.OpenAsync();
+
+        await using (StateLock _ = await store.LockAsync())
+        {
+            Assert.Equal(
+                UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                File.GetUnixFileMode(store.LockFilePath));
+        }
+    }
+
+    [Fact]
+    public async Task OpenAsync_RejectsSymlinkedDatabasePath()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        string dataDir = temp.Combine("data");
+        Directory.CreateDirectory(dataDir);
+        string realTarget = temp.Combine("elsewhere", "real.db");
+        Directory.CreateDirectory(Path.GetDirectoryName(realTarget)!);
+        File.WriteAllBytes(realTarget, [0]);
+        File.CreateSymbolicLink(Path.Combine(dataDir, "garmin.db"), realTarget);
+
+        using LocalStore store = new(dataDir);
+
+        // F6 regression: SQLite must never be pointed at a symlinked database leaf.
+        await Assert.ThrowsAsync<KeySecurityException>(() => store.OpenAsync());
+        Assert.Equal(new byte[] { 0 }, await File.ReadAllBytesAsync(realTarget)); // target untouched
+    }
+
+    [Fact]
     public async Task BeginLogout_DeletesCredentialsAndInsertsCleanupInOneSaveChanges()
     {
         using TempDirectory temp = new();
@@ -104,7 +219,7 @@ public sealed class LocalStoreTests
         await store.OpenAsync();
         store.SaveCredentials([9, 9], KeyProvider.Native);
 
-        store.BeginLogout(KeyProvider.Native);
+        store.BeginLogout();
 
         // Credentials and the cleanup intent appear together (single SaveChanges).
         Assert.Null(store.GetCredentials());
@@ -122,7 +237,7 @@ public sealed class LocalStoreTests
         await store.OpenAsync();
         store.SaveCredentials([9, 9], KeyProvider.External);
 
-        store.BeginLogout(KeyProvider.External);
+        store.BeginLogout();
 
         // External keys are never deleted (D011), so no pending cleanup may block re-login.
         Assert.Null(store.GetCredentials());
@@ -139,7 +254,7 @@ public sealed class LocalStoreTests
 
         // Logout whose key deletion failed (T008 keeps the cleanup row until the deletion
         // succeeds): credentials are gone, the cleanup intent persists.
-        store.BeginLogout(KeyProvider.Native);
+        store.BeginLogout();
         Assert.Null(store.GetCredentials());
         Assert.NotNull(store.GetPendingKeyCleanup());
 
@@ -148,7 +263,7 @@ public sealed class LocalStoreTests
         Assert.Null(store.GetCredentials());
 
         // Re-running the logout primitive while a cleanup is pending is a safe no-op.
-        store.BeginLogout(KeyProvider.Native);
+        store.BeginLogout();
         Assert.NotNull(store.GetPendingKeyCleanup());
 
         // After the key deletion succeeded and the cleanup row was cleared, the store is usable.
@@ -170,14 +285,15 @@ public sealed class LocalStoreTests
         // (credentials gone, cleanup row pending), then the native key deletion fails. The
         // exception must propagate and the cleanup row must persist so the deletion is retried.
         FakeNativeTokenStore native = new();
-        native.Set(TokenKeys.NativeEntryName, new byte[32]);
+        string entryName = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data", "garmin.db"));
+        native.Set(entryName, new byte[32]);
         native.ThrowOnDelete = new InvalidOperationException("keyring locked");
         TokenKeys keys = new(
             new FileTokenKey(temp.Combine("data", "garmin.db"), temp.Combine("config")),
             static () => null,
             () => native);
 
-        store.BeginLogout(KeyProvider.Native);
+        store.BeginLogout();
         Assert.Null(store.GetCredentials());
         Assert.NotNull(store.GetPendingKeyCleanup());
 
@@ -189,7 +305,7 @@ public sealed class LocalStoreTests
         // cleanup row be cleared, unblocking credential re-creation.
         native.ThrowOnDelete = null;
         keys.Delete(KeyProvider.Native);
-        Assert.Null(native.GetBytes(TokenKeys.NativeEntryName));
+        Assert.Null(native.GetBytes(entryName));
 
         store.ClearKeyCleanup();
         store.SaveCredentials([2], KeyProvider.Native);
@@ -203,7 +319,7 @@ public sealed class LocalStoreTests
         using LocalStore store = new(temp.Path);
         await store.OpenAsync();
 
-        store.BeginLogout(KeyProvider.Native);
+        store.BeginLogout();
 
         Assert.Null(store.GetCredentials());
         Assert.Null(store.GetPendingKeyCleanup());

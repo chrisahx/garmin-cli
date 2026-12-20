@@ -34,7 +34,16 @@ internal sealed class TokenCipher : IDisposable
         }
 
         _key = (byte[])key.Clone();
-        _aesGcm = new AesGcm(_key, TagSizeInBytes);
+        try
+        {
+            _aesGcm = new AesGcm(_key, TagSizeInBytes);
+        }
+        catch
+        {
+            // F8: never leave an internally-owned key clone behind if construction fails.
+            CryptographicOperations.ZeroMemory(_key);
+            throw;
+        }
     }
 
     public byte[] Encrypt(EncryptedSecretRecord record)

@@ -28,7 +28,7 @@ internal sealed class LocalStore : IDisposable
 
     private readonly string _dataDirectory;
     private readonly TimeSpan _lockTimeout;
-    private LocalDatabase? _database;
+    private bool _opened;
     private bool _disposed;
 
     public LocalStore(string dataDirectory, TimeSpan? lockTimeout = null)
@@ -55,7 +55,6 @@ internal sealed class LocalStore : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         PrivateFiles.EnsurePrivateDirectory(_dataDirectory);
-        PrivateFiles.RejectLink(LockFilePath);
 
         long deadline = Stopwatch.GetTimestamp() + (long)(_lockTimeout.TotalSeconds * Stopwatch.Frequency);
         while (true)
@@ -63,11 +62,9 @@ internal sealed class LocalStore : IDisposable
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
-                // FileShare.None gives cross-process exclusivity (OS-enforced on Windows,
-                // advisory-lock enforced on Unix) while another invocation holds the lock.
-                FileStream stream = new(LockFilePath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-                TightenLockFilePermissions(stream);
-                return new StateLock(stream);
+                // OpenLockFile applies the owner-only creation policy (F6) and preserves the
+                // FileShare.None exclusivity semantics while another invocation holds the lock.
+                return new StateLock(PrivateFiles.OpenLockFile(LockFilePath));
             }
             catch (IOException)
             {
@@ -90,7 +87,7 @@ internal sealed class LocalStore : IDisposable
     public async Task OpenAsync(CancellationToken cancellationToken = default)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
-        if (_database != null)
+        if (_opened)
         {
             return;
         }
@@ -98,25 +95,22 @@ internal sealed class LocalStore : IDisposable
         // Migrations run under the state lock (D009), including first creation.
         await using (StateLock _ = await LockAsync(cancellationToken))
         {
-            LocalDatabase database = CreateDatabase();
-            try
-            {
-                await database.Database.MigrateAsync(cancellationToken);
-            }
-            catch
-            {
-                await database.DisposeAsync();
-                throw;
-            }
+            // F6: the database file is made private under the lock — a symlinked leaf is rejected,
+            // and garmin.db is created/tightened 0600 and validated before SQLite ever sees it.
+            PrivateFiles.EnsurePrivateStateFile(DatabasePath);
 
-            _database = database;
+            await using LocalDatabase database = CreateDatabase();
+            await database.Database.MigrateAsync(cancellationToken);
         }
+
+        _opened = true;
     }
 
     /// <summary>Returns the single credentials row (Id=1), or null when signed out.</summary>
     public CredentialRow? GetCredentials()
     {
-        return RequireOpened().Credentials.Find(SingletonRowId);
+        using LocalDatabase database = BeginOperation();
+        return database.Credentials.Find(SingletonRowId);
     }
 
     /// <summary>
@@ -127,7 +121,7 @@ internal sealed class LocalStore : IDisposable
     public void SaveCredentials(byte[] encryptedSecrets, KeyProvider keyProvider)
     {
         ArgumentNullException.ThrowIfNull(encryptedSecrets);
-        LocalDatabase database = RequireOpened();
+        using LocalDatabase database = BeginOperation();
         if (database.KeyCleanups.Find(SingletonRowId) != null)
         {
             throw new InvalidOperationException(
@@ -149,18 +143,20 @@ internal sealed class LocalStore : IDisposable
     /// <summary>Returns the pending key-cleanup row (Id=1), or null when none is pending.</summary>
     public KeyCleanupRow? GetPendingKeyCleanup()
     {
-        return RequireOpened().KeyCleanups.Find(SingletonRowId);
+        using LocalDatabase database = BeginOperation();
+        return database.KeyCleanups.Find(SingletonRowId);
     }
 
     /// <summary>
     /// Logout primitive (AC5/D009): deletes the credentials row and inserts the
     /// <see cref="KeyCleanupRow"/> for deletable key providers (Native/File) in one
     /// <c>SaveChanges</c>. External keys are never deleted, so no cleanup intent is recorded.
-    /// Idempotent: no-op when credentials are absent or a cleanup is already pending.
+    /// Idempotent: no-op when credentials are absent or a cleanup is already pending. F5: the
+    /// cleanup provider is derived from the persisted credentials row, never a caller argument.
     /// </summary>
-    public void BeginLogout(KeyProvider keyProvider)
+    public void BeginLogout()
     {
-        LocalDatabase database = RequireOpened();
+        using LocalDatabase database = BeginOperation();
         if (database.KeyCleanups.Find(SingletonRowId) != null)
         {
             return; // A cleanup is already pending (crash-safe retry of a failed logout).
@@ -172,11 +168,13 @@ internal sealed class LocalStore : IDisposable
             return; // Nothing stored; nothing to clean up.
         }
 
-        // AC5: credentials and the cleanup intent change in one SaveChanges.
+        // AC5: credentials and the cleanup intent change in one SaveChanges. F5: the provider comes
+        // from the persisted row, so a caller cannot schedule the wrong key deletion.
         database.Credentials.Remove(credentials);
-        if (keyProvider is KeyProvider.Native or KeyProvider.File)
+        KeyProvider persisted = (KeyProvider)credentials.KeyProvider;
+        if (persisted is KeyProvider.Native or KeyProvider.File)
         {
-            database.KeyCleanups.Add(new KeyCleanupRow { Id = SingletonRowId, KeyProvider = (int)keyProvider });
+            database.KeyCleanups.Add(new KeyCleanupRow { Id = SingletonRowId, KeyProvider = (int)persisted });
         }
 
         database.SaveChanges();
@@ -185,7 +183,7 @@ internal sealed class LocalStore : IDisposable
     /// <summary>Removes the pending key-cleanup row once the recorded key deletion succeeded.</summary>
     public void ClearKeyCleanup()
     {
-        LocalDatabase database = RequireOpened();
+        using LocalDatabase database = BeginOperation();
         KeyCleanupRow? row = database.KeyCleanups.Find(SingletonRowId);
         if (row == null)
         {
@@ -198,36 +196,23 @@ internal sealed class LocalStore : IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
-        {
-            return;
-        }
-
         _disposed = true;
-        _database?.Dispose();
     }
 
-    private static void TightenLockFilePermissions(FileStream stream)
+    /// <summary>
+    /// Begins a database operation with a fresh <see cref="LocalDatabase"/> context (F5): a
+    /// lifetime tracking context would serve reads from its identity map and could miss rows
+    /// committed by another instance under the lock. The caller owns and must dispose the result.
+    /// </summary>
+    private LocalDatabase BeginOperation()
     {
-        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (!_opened)
         {
-            return;
+            throw new InvalidOperationException("LocalStore has not been opened; call OpenAsync first.");
         }
 
-        try
-        {
-            // The lock file holds no secrets, but CLI-owned state stays owner-only (D011 policy).
-            File.SetUnixFileMode(stream.Name, UnixFileMode.UserRead | UnixFileMode.UserWrite);
-        }
-        catch (UnauthorizedAccessException)
-        {
-            // Exclusivity (not permissions) is the lock's job; never fail the lock over this.
-        }
-    }
-
-    private LocalDatabase RequireOpened()
-    {
-        return _database ?? throw new InvalidOperationException("LocalStore has not been opened; call OpenAsync first.");
+        return CreateDatabase();
     }
 
     private LocalDatabase CreateDatabase()

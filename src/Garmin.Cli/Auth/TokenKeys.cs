@@ -24,12 +24,23 @@ internal sealed class TokenKeys
 {
     internal const string EnvironmentKeyVariable = "GARMIN_ENCRYPTION_KEY";
     internal const string NativeServiceName = "com.github.chrisahx.garmin-cli";
-    internal const string NativeEntryName = "token-encryption-v1";
+
+    /// <summary>
+    /// Prefix of the store-scoped native key entry (D020). The full entry name is
+    /// <c>token-encryption-v1-&lt;store-id&gt;</c>, where the store-id is the same lowercase-hex
+    /// SHA-256 of the canonicalized DB path used for the file key — one native entry per store, so
+    /// one store's logout can never touch another store's key.
+    /// </summary>
+    internal const string NativeEntryNamePrefix = "token-encryption-v1-";
+
     internal const int KeySizeInBytes = 32;
 
     private readonly Func<string?> _readEnvironmentVariable;
     private readonly Func<INativeTokenStore> _createNativeStore;
     private readonly FileTokenKey _fileTokenKey;
+
+    /// <summary>This store's native key entry name (D020 store-scoped).</summary>
+    private string NativeEntryName => NativeEntryNamePrefix + _fileTokenKey.StoreId;
 
     public TokenKeys(FileTokenKey fileTokenKey)
         : this(
@@ -99,12 +110,18 @@ internal sealed class TokenKeys
                 byte[]? readBack = nativeStore.GetBytes(NativeEntryName);
                 if (readBack == null || !CryptographicOperations.FixedTimeEquals(readBack, generated))
                 {
-                    // Best effort: do not leave a corrupt entry behind for a later login.
-                    TryDeleteQuietly(nativeStore);
+                    // F8: zeroize the internally-owned read-back before discarding it. Best
+                    // effort: do not leave a corrupt entry behind for a later login.
+                    if (readBack != null)
+                    {
+                        CryptographicOperations.ZeroMemory(readBack);
+                    }
+
+                    TryDeleteQuietly(nativeStore, NativeEntryName);
                     return null;
                 }
 
-                return readBack;
+                return readBack; // Success: ownership of the read-back transfers to the caller.
             }
             finally
             {
@@ -191,18 +208,20 @@ internal sealed class TokenKeys
 
         if (key.Length != KeySizeInBytes)
         {
+            int actualLength = key.Length;
+            CryptographicOperations.ZeroMemory(key); // F8: a rejected key buffer must not linger.
             throw new InvalidEncryptionKeyException(
-                $"{EnvironmentKeyVariable} must decode to {KeySizeInBytes} bytes; got {key.Length}.");
+                $"{EnvironmentKeyVariable} must decode to {KeySizeInBytes} bytes; got {actualLength}.");
         }
 
-        return key;
+        return key; // Success: ownership of the decoded key transfers to the caller.
     }
 
-    private static void TryDeleteQuietly(INativeTokenStore nativeStore)
+    private static void TryDeleteQuietly(INativeTokenStore nativeStore, string entryName)
     {
         try
         {
-            nativeStore.Delete(NativeEntryName);
+            nativeStore.Delete(entryName);
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
