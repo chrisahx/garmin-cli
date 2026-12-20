@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Security.Cryptography;
 using System.Text;
 using Garmin.Cli.Storage;
@@ -39,7 +38,7 @@ internal sealed class FileTokenKey
         ArgumentException.ThrowIfNullOrEmpty(configRoot);
         _storeId = ComputeStoreId(databasePath);
         _keyFilePath = Path.Combine(
-            configRoot,
+            PrivateFiles.AbsolutePath(configRoot),
             AppDirectoryName,
             KeysDirectoryName,
             _storeId + KeyFileExtension);
@@ -200,12 +199,6 @@ internal sealed class FileTokenKey
         // hang or redirect the CLI); a managed read-only open on Windows.
         using FileStream stream = PrivateFiles.OpenPrivateFileForRead(_keyFilePath);
 
-        if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-        {
-            // F4: bind validation to the inode actually opened, not just the path.
-            UnixKeySecurity.ValidateOpenFileDescriptor(stream.SafeFileHandle.DangerousGetHandle(), _keyFilePath);
-        }
-
         byte[] key = new byte[KeySizeInBytes];
         try
         {
@@ -229,31 +222,13 @@ internal sealed class FileTokenKey
 
     private void Validate()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            ValidateWindowsKeyFile();
-        }
-        else if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
-        {
-            UnixKeySecurity.ValidateKeyFile(_keyFilePath);
-        }
-        else
-        {
-            throw new PlatformNotSupportedException(
-                $"File-backed keys are not supported on {RuntimeInformation.OSDescription}.");
-        }
-    }
-
-    [SupportedOSPlatform("windows")]
-    private void ValidateWindowsKeyFile()
-    {
-        // F3: validate with the Owner|Access sections (not All) via the shared owner-only validator.
-        PrivateFiles.ValidateWindowsOwnerOnlyFile(_keyFilePath, "Key file");
+        // Creation and every subsequent load use the same handle-bound validation.
+        using FileStream stream = PrivateFiles.OpenPrivateFileForRead(_keyFilePath);
     }
 
     private static string Canonicalize(string path)
     {
-        string fullPath = Path.GetFullPath(path);
+        string fullPath = PrivateFiles.AbsolutePath(path);
 
         // F3: resolve symlinked components on every platform (the store-id must not change when a
         // path reaches the same file through a link), then case-normalize on Windows (D011).

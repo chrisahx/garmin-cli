@@ -7,6 +7,18 @@ namespace Garmin.Tests.Cli;
 public sealed class LocalStoreTests
 {
     [Fact]
+    public void StoragePaths_AreAbsoluteAndNormalizedAtConstruction()
+    {
+        using TempDirectory temp = new();
+        using LocalStore store = new(temp.Combine(".", "data"));
+        FileTokenKey key = new(store.DatabasePath, temp.Combine(".", "config"));
+
+        Assert.Equal(temp.Combine("data", "garmin.db"), store.DatabasePath);
+        Assert.Equal(temp.Combine("data", "state.lock"), store.LockFilePath);
+        Assert.Equal(Path.GetFullPath(key.KeyFilePath), key.KeyFilePath);
+    }
+
+    [Fact]
     public async Task OpenAsync_TwiceAgainstSameDataDir_SingleDbAndSharedData()
     {
         using TempDirectory temp = new();
@@ -83,6 +95,21 @@ public sealed class LocalStoreTests
 
         LockTimeoutException exception = await Assert.ThrowsAsync<LockTimeoutException>(() => store.LockAsync());
         Assert.Contains("state.lock", exception.Message);
+    }
+
+    [Fact]
+    public async Task LockAsync_ReleasedAfterCapBeforeNextRetry_TimesOut()
+    {
+        using TempDirectory temp = new();
+        using LocalStore blocker = new(temp.Path);
+        using LocalStore waiter = new(temp.Path, lockTimeout: TimeSpan.FromMilliseconds(30));
+        await using StateLock held = await blocker.LockAsync();
+        Task<StateLock> pending = waiter.LockAsync();
+
+        await Task.Delay(60);
+        await held.DisposeAsync();
+
+        await Assert.ThrowsAsync<LockTimeoutException>(() => pending);
     }
 
     [Fact]
@@ -279,35 +306,47 @@ public sealed class LocalStoreTests
         using TempDirectory temp = new();
         using LocalStore store = new(temp.Path);
         await store.OpenAsync();
+        await using StateLock held = await store.LockAsync();
         store.SaveCredentials([1], KeyProvider.Native);
 
         // T008's logout protocol with a failing keyring: the storage-side logout commits
         // (credentials gone, cleanup row pending), then the native key deletion fails. The
         // exception must propagate and the cleanup row must persist so the deletion is retried.
         FakeNativeTokenStore native = new();
-        string entryName = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data", "garmin.db"));
-        native.Set(entryName, new byte[32]);
+        string otherEntry = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(temp.Combine("data", "garmin.db"));
+        string storeEntry = "token-encryption-v1-" + FileTokenKey.ComputeStoreId(store.DatabasePath);
+        native.Set(storeEntry, new byte[32]);
+        byte[] otherKey = new byte[32];
+        otherKey[0] = 1;
+        native.Set(otherEntry, otherKey);
         native.ThrowOnDelete = new InvalidOperationException("keyring locked");
         TokenKeys keys = new(
-            new FileTokenKey(temp.Combine("data", "garmin.db"), temp.Combine("config")),
+            new FileTokenKey(store.DatabasePath, temp.Combine("config")),
             static () => null,
             () => native);
 
         store.BeginLogout();
         Assert.Null(store.GetCredentials());
-        Assert.NotNull(store.GetPendingKeyCleanup());
-
-        Assert.Throws<InvalidOperationException>(() => keys.Delete(KeyProvider.Native));
-        Assert.NotNull(store.GetPendingKeyCleanup()); // still pending: retryable
+        KeyCleanupRow? pending = store.GetPendingKeyCleanup();
+        Assert.NotNull(pending);
+        Assert.Equal((int)KeyProvider.Native, pending.KeyProvider);
+        Assert.Throws<InvalidOperationException>(() => keys.Delete((KeyProvider)pending.KeyProvider));
+        Assert.Equal(storeEntry, native.LastDeleteAttempt);
+        Assert.NotNull(native.GetBytes(storeEntry));
+        KeyCleanupRow? retry = store.GetPendingKeyCleanup();
+        Assert.NotNull(retry);
+        Assert.Equal(pending.KeyProvider, retry.KeyProvider);
         Assert.Throws<InvalidOperationException>(() => store.SaveCredentials([2], KeyProvider.Native));
 
         // The vault becomes available again: the retried deletion succeeds and only then may the
         // cleanup row be cleared, unblocking credential re-creation.
         native.ThrowOnDelete = null;
-        keys.Delete(KeyProvider.Native);
-        Assert.Null(native.GetBytes(entryName));
+        keys.Delete((KeyProvider)retry.KeyProvider);
+        Assert.Null(native.GetBytes(storeEntry));
+        Assert.Equal(otherKey, native.GetBytes(otherEntry));
 
         store.ClearKeyCleanup();
+        Assert.Null(store.GetPendingKeyCleanup());
         store.SaveCredentials([2], KeyProvider.Native);
         Assert.NotNull(store.GetCredentials());
     }

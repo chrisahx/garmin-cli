@@ -56,16 +56,27 @@ internal static class PrivateFiles
         return value;
     }
 
+    internal static string AbsolutePath(string path)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(path);
+        // GetFullPath would erase a symlink immediately before '..', while open(2) follows it.
+        if (path.Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Contains(".."))
+        {
+            throw new KeySecurityException("Parent traversal is not allowed in private storage paths.");
+        }
+
+        return Path.GetFullPath(path);
+    }
+
     /// <summary>
     /// Ensures <paramref name="path"/> exists as a private directory: 0700 on Unix (validated
-    /// afterwards), current-user-only protected ACLs on Windows. Missing parents are created with
-    /// default permissions; only the CLI-owned leaf is tightened.
+    /// afterwards), current-user-only protected ACLs on Windows. Only the CLI-owned leaf of an
+    /// existing tree is tightened.
     /// </summary>
     public static void EnsurePrivateDirectory(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        path = AbsolutePath(path);
         RejectLink(path);
-        Directory.CreateDirectory(path);
 
         if (OperatingSystem.IsWindows())
         {
@@ -73,7 +84,10 @@ internal static class PrivateFiles
         }
         else if (OperatingSystem.IsLinux() || OperatingSystem.IsMacOS())
         {
-            File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            const UnixFileMode ownerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute;
+            // .NET Directory.CreateDirectory(string, UnixFileMode) supplies the mode to mkdir.
+            Directory.CreateDirectory(path, ownerOnly);
+            File.SetUnixFileMode(path, ownerOnly); // Existing directories and restrictive umasks.
             UnixKeySecurity.ValidatePrivateDirectory(path);
         }
         else
@@ -91,12 +105,12 @@ internal static class PrivateFiles
     /// </summary>
     public static void EnsurePrivateStateFile(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        path = AbsolutePath(path);
         RejectLink(path);
 
         if (OperatingSystem.IsWindows())
         {
-            EnsureWindowsStateFile(path);
+            using FileStream state = OpenWindowsStateFile(path);
             return;
         }
 
@@ -123,11 +137,11 @@ internal static class PrivateFiles
     /// </summary>
     public static FileStream OpenLockFile(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        path = AbsolutePath(path);
         RejectLink(path);
 
         return OperatingSystem.IsWindows()
-            ? OpenWindowsLockFile(path)
+            ? OpenWindowsStateFile(path)
             : OpenUnixLockFile(path);
     }
 
@@ -159,24 +173,22 @@ internal static class PrivateFiles
     }
 
     [SupportedOSPlatform("windows")]
-    private static FileStream OpenWindowsLockFile(string path)
+    private static FileStream OpenWindowsStateFile(string path)
     {
-        // F3/F6: owner-only ACL applied at creation for a new lock; an existing lock is tightened.
-        // Failures propagate (never ignored). Review-only on this Linux host.
-        FileInfo fileInfo = new(path);
-        FileSecurity security = CurrentUserOnlyFileSecurity();
-        return fileInfo.Exists
-            ? TightenExistingWindowsLockFile(fileInfo, security)
-            : fileInfo.Create(FileMode.CreateNew, FileSystemRights.Read | FileSystemRights.Write, FileShare.None, 4096, FileOptions.None, security);
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static FileStream TightenExistingWindowsLockFile(FileInfo fileInfo, FileSecurity security)
-    {
-        FileStream stream = new(fileInfo.FullName, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        // .NET FileSystemAclExtensions.Create accepts explicit desired rights and an initial
+        // descriptor. OpenOrCreate applies the descriptor only on creation. Keep FileShare.None
+        // throughout inspection and any repair; ordinary ReadWrite does not include WRITE_DAC.
+        const FileSystemRights rights = FileSystemRights.Read | FileSystemRights.Write | FileSystemRights.ChangePermissions;
+        FileStream stream = new FileInfo(path).Create(
+            FileMode.OpenOrCreate, rights, FileShare.None, 4096, FileOptions.None, CurrentUserOnlyFileSecurity());
         try
         {
-            stream.SetAccessControl(security);
+            if (!IsWindowsOwnerOnly(stream.GetAccessControl(), path))
+            {
+                stream.SetAccessControl(CurrentUserOnlyFileSecurity());
+                ValidateWindowsOwnerOnly(stream.GetAccessControl(), path);
+            }
+
             return stream;
         }
         catch
@@ -218,7 +230,7 @@ internal static class PrivateFiles
     /// </summary>
     public static FileStream CreatePrivateFileExclusively(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        path = AbsolutePath(path);
         RejectLink(path);
 
         return OperatingSystem.IsWindows()
@@ -230,8 +242,7 @@ internal static class PrivateFiles
     {
         RequireUnix("Private files");
 
-        int flags = O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_NONBLOCK;
-        int fd = OpenUnix(path, flags, ModeOwnerReadWrite);
+        int fd = OpenUnix(path, ExclusiveCreateFlagsUnix, ModeOwnerReadWrite);
         if (fd < 0)
         {
             if (Marshal.GetLastPInvokeError() == EEXIST)
@@ -270,19 +281,39 @@ internal static class PrivateFiles
     /// </summary>
     public static FileStream OpenPrivateFileForRead(string path)
     {
-        ArgumentException.ThrowIfNullOrEmpty(path);
+        path = AbsolutePath(path);
         RejectLink(path);
 
-        return OperatingSystem.IsWindows()
+        FileStream stream = OperatingSystem.IsWindows()
             ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read)
             : OpenUnixFileForRead(path);
+        try
+        {
+            // Validate the open object before the caller can consume even one byte. The .NET
+            // FileSystemAclExtensions.GetAccessControl(FileStream) overload uses the handle.
+            if (OperatingSystem.IsWindows())
+            {
+                ValidateWindowsOwnerOnly(stream.GetAccessControl(), path);
+            }
+            else
+            {
+                UnixKeySecurity.ValidateOpenFileDescriptor(stream.SafeFileHandle.DangerousGetHandle(), path);
+            }
+
+            return stream;
+        }
+        catch
+        {
+            stream.Dispose();
+            throw;
+        }
     }
 
     private static FileStream OpenUnixFileForRead(string path)
     {
         RequireUnix("Private files");
 
-        int fd = OpenUnix(path, O_RDONLY | O_NOFOLLOW | O_NONBLOCK, mode: 0);
+        int fd = OpenUnix(path, ReadFlagsUnix, mode: 0);
         if (fd < 0)
         {
             throw PInvokeFailed(path, "open");
@@ -331,9 +362,14 @@ internal static class PrivateFiles
     private static int OpenUnix(string path, int flags, int mode)
     {
         // macOS resolves open through libSystem explicitly; "libc" is the glibc/musl name.
-        return OperatingSystem.IsLinux()
-            ? Open(path, flags, mode)
-            : OpenMacOs(path, flags, mode);
+        if (OperatingSystem.IsLinux())
+        {
+            return Open(path, flags, mode);
+        }
+
+        return UnixKeySecurity.UsesDarwinArm64Abi(RuntimeInformation.ProcessArchitecture)
+            ? OpenMacOsArm64(path, flags, 0, 0, 0, 0, 0, 0, mode)
+            : OpenMacOsX64(path, flags, mode);
     }
 
     private static int FchmodUnix(int fd, int mode)
@@ -346,100 +382,56 @@ internal static class PrivateFiles
     [SupportedOSPlatform("windows")]
     private static void EnsureWindowsPrivateDirectory(string path)
     {
-        // F3: a new CLI-owned directory is created with an owner-only ACL from the outset (no
-        // create-then-restrict). An existing directory is tightened. Failures propagate (F6).
-        // Review-only on this Linux host.
         DirectoryInfo directory = new(path);
-        DirectorySecurity security = CurrentUserOnlyDirectorySecurity();
         if (!directory.Exists)
         {
-            directory.Create(security);
+            // FileSystemAclExtensions.Create(DirectoryInfo, DirectorySecurity) sets the ACL at creation.
+            directory.Create(CurrentUserOnlyDirectorySecurity());
         }
-        else
+        else if (!IsWindowsOwnerOnly(directory.GetAccessControl(OwnerAndAccess), path))
         {
-            directory.SetAccessControl(security);
+            directory.SetAccessControl(CurrentUserOnlyDirectorySecurity());
         }
 
         ValidateWindowsOwnerOnlyDirectory(path);
     }
 
-    /// <summary>
-    /// Validates a CLI private directory on Windows (F3/F4): a protected ACL owned by the current
-    /// user with no Allow grants to any other principal. Throws <see cref="KeySecurityException"/>
-    /// on violation. Review-only on this Linux host.
-    /// </summary>
+    [SupportedOSPlatform("windows")]
+    private const AccessControlSections OwnerAndAccess = AccessControlSections.Owner | AccessControlSections.Access;
+
     [SupportedOSPlatform("windows")]
     internal static void ValidateWindowsOwnerOnlyDirectory(string path)
     {
-        DirectorySecurity security = new DirectoryInfo(path).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
-        SecurityIdentifier currentUser = CurrentUserSid();
-
-        if (!security.AreAccessRulesProtected)
-        {
-            throw new KeySecurityException(
-                $"Directory '{path}' has inherited access rules; expected an owner-only protected ACL.");
-        }
-
-        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !owner.Equals(currentUser))
-        {
-            throw new KeySecurityException($"Directory '{path}' is not owned by the current user.");
-        }
-
-        string target = $"Directory '{path}'";
-        foreach (AuthorizationRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier)))
-        {
-            ValidateWindowsAccessRule(rule, target, currentUser);
-        }
+        ValidateWindowsOwnerOnly(new DirectoryInfo(path).GetAccessControl(OwnerAndAccess), path);
     }
 
-    /// <summary>
-    /// Validates a CLI private file on Windows (F3/F4) under the owner-only policy. Review-only on
-    /// this Linux host.
-    /// </summary>
     [SupportedOSPlatform("windows")]
-    internal static void ValidateWindowsOwnerOnlyFile(string path, string description)
+    private static void ValidateWindowsOwnerOnly(FileSystemSecurity security, string path)
     {
-        FileSecurity security = new FileInfo(path).GetAccessControl(AccessControlSections.Owner | AccessControlSections.Access);
-        SecurityIdentifier currentUser = CurrentUserSid();
-
-        if (!security.AreAccessRulesProtected)
+        if (!IsWindowsOwnerOnly(security, path))
         {
-            throw new KeySecurityException(
-                $"{description} '{path}' has inherited access rules; expected an owner-only protected ACL.");
-        }
-
-        if (security.GetOwner(typeof(SecurityIdentifier)) is not SecurityIdentifier owner || !owner.Equals(currentUser))
-        {
-            throw new KeySecurityException($"{description} '{path}' is not owned by the current user.");
-        }
-
-        string target = $"{description} '{path}'";
-        foreach (AuthorizationRule rule in security.GetAccessRules(includeExplicit: true, includeInherited: false, typeof(SecurityIdentifier)))
-        {
-            ValidateWindowsAccessRule(rule, target, currentUser);
+            throw new KeySecurityException($"'{path}' must have a protected, owner-only ACL.");
         }
     }
 
     [SupportedOSPlatform("windows")]
-    private static void ValidateWindowsAccessRule(AuthorizationRule rule, string target, SecurityIdentifier currentUser)
+    private static bool IsWindowsOwnerOnly(FileSystemSecurity security, string path)
     {
-        if (rule is not AccessRule accessRule)
+        SecurityIdentifier currentUser = CurrentUserSid();
+        if (!currentUser.Equals(security.GetOwner(typeof(SecurityIdentifier))))
         {
-            throw new KeySecurityException($"{target} has an unexpected access rule type ('{rule.GetType().Name}').");
+            // Never attempt to repair another user's file or directory.
+            throw new KeySecurityException($"'{path}' is not owned by the current user.");
         }
 
-        if (accessRule.AccessControlType != AccessControlType.Allow)
+        if (!security.AreAccessRulesProtected)
         {
-            return; // Deny and audit rules are not grants; only Allow rules can leak access.
+            return false;
         }
 
-        if (accessRule.IdentityReference is SecurityIdentifier ruleSid && ruleSid.Equals(currentUser))
-        {
-            return; // The owner's own entry is expected in an owner-only ACL.
-        }
-
-        throw new KeySecurityException(
-            $"{target} grants access to another principal ('{accessRule.IdentityReference}'); expected an owner-only ACL.");
+        return security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+            .Cast<FileSystemAccessRule>()
+            .All(rule => rule.AccessControlType != AccessControlType.Allow || currentUser.Equals(rule.IdentityReference));
     }
 
     [SupportedOSPlatform("windows")]
@@ -481,28 +473,6 @@ internal static class PrivateFiles
     }
 
     [SupportedOSPlatform("windows")]
-    private static void EnsureWindowsStateFile(string path)
-    {
-        // F3/F6: owner-only ACL applied at creation for a new state file; an existing file is
-        // tightened. Failures propagate (never ignored). Review-only on this Linux host.
-        FileInfo fileInfo = new(path);
-        FileSecurity security = CurrentUserOnlyFileSecurity();
-        if (!fileInfo.Exists)
-        {
-            using (fileInfo.Create(FileMode.CreateNew, FileSystemRights.Read | FileSystemRights.Write, FileShare.None, 4096, FileOptions.None, security))
-            {
-            }
-        }
-        else
-        {
-            using FileStream stream = new(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
-            stream.SetAccessControl(security);
-        }
-
-        ValidateWindowsOwnerOnlyFile(path, "Private file");
-    }
-
-    [SupportedOSPlatform("windows")]
     private static void RejectWindowsReparsePoints(string path)
     {
         string fullPath = Path.GetFullPath(path);
@@ -534,7 +504,8 @@ internal static class PrivateFiles
     [SupportedOSPlatform("windows")]
     private static SecurityIdentifier CurrentUserSid()
     {
-        return WindowsIdentity.GetCurrent().User
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        return identity.User
             ?? throw new KeySecurityException("Cannot determine the current Windows user.");
     }
 
@@ -548,7 +519,15 @@ internal static class PrivateFiles
     private static extern int Open([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, int mode);
 
     [DllImport("libSystem.dylib", EntryPoint = "open", SetLastError = true)]
-    private static extern int OpenMacOs([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, int mode);
+    private static extern int OpenMacOsX64([MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, int mode);
+
+    // XNU fcntl.h:734 declares open(path, flags, ...). Apple's ARM64 ABI passes variadic
+    // arguments in 8-byte stack slots, not in w2 as a fixed third argument would. Occupy
+    // x2-x7 so the fixed P/Invoke puts mode at [sp] (verified with LLVM's arm64-apple target).
+    [DllImport("libSystem.dylib", EntryPoint = "open", SetLastError = true)]
+    private static extern int OpenMacOsArm64(
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags,
+        int x2, int x3, int x4, int x5, int x6, int x7, long mode);
 
     [DllImport("libc", EntryPoint = "fchmod", SetLastError = true)]
     private static extern int Fchmod(int fd, int mode);

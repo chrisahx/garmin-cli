@@ -1,5 +1,7 @@
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Garmin.Cli.Auth;
 using Garmin.Cli.Storage;
@@ -9,6 +11,51 @@ namespace Garmin.Tests.Cli;
 /// <summary>Covers T007-TC07 (AC4/D011) and the added store-id canonicalization case: file-key creation, exclusivity and Unix hardening validation.</summary>
 public sealed class FileTokenKeyTests
 {
+
+    [Fact]
+    public void TryLoad_WindowsRejectsOtherPrincipalGrantedAccessOnlyToKeyFile()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        FileTokenKey key = new(temp.Combine("data", "garmin.db"), temp.Combine("config"));
+        Assert.Equal(key.CreateNew(), key.TryLoad());
+        FileInfo file = new(key.KeyFilePath);
+        FileSecurity security = file.GetAccessControl(AccessControlSections.Access);
+        security.AddAccessRule(new FileSystemAccessRule(
+            new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.Read, AccessControlType.Allow));
+        file.SetAccessControl(security);
+
+        Assert.Throws<KeySecurityException>(() => key.TryLoad());
+    }
+
+    [Fact]
+    public void TryLoad_RejectsSymlinkBeforeParentTraversal_WithDistinctKeysAtBothDestinations()
+    {
+        if (!OperatingSystem.IsLinux())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        string database = temp.Combine("data", "garmin.db");
+        FileTokenKey local = new(database, temp.Combine("config"));
+        FileTokenKey redirected = new(database, temp.Combine("other", "config"));
+        byte[] localKey = local.CreateNew();
+        byte[] redirectedKey = redirected.CreateNew();
+        Assert.NotEqual(localKey, redirectedKey);
+        Directory.CreateDirectory(temp.Combine("other", "child"));
+        Directory.CreateSymbolicLink(temp.Combine("jump"), temp.Combine("other", "child"));
+
+        string ambiguous = temp.Combine("jump", "..", "config");
+        Assert.Throws<KeySecurityException>(() => new FileTokenKey(database, ambiguous).TryLoad());
+        Assert.Throws<KeySecurityException>(() => new FileTokenKey(database, ambiguous).Delete());
+        Assert.Equal(localKey, local.TryLoad());
+        Assert.Equal(redirectedKey, redirected.TryLoad());
+    }
 
     [Fact]
     public void CreateNew_CreatesPrivateDirectoryAndKeyFile_Exclusively()

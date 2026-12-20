@@ -57,8 +57,11 @@ internal sealed class FakeNativeTokenStore : INativeTokenStore
         return value;
     }
 
+    public string? LastDeleteAttempt { get; private set; }
+
     public bool Delete(string entry)
     {
+        LastDeleteAttempt = entry;
         if (ThrowOnDelete != null)
         {
             throw ThrowOnDelete;

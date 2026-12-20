@@ -33,11 +33,10 @@ internal sealed class LocalStore : IDisposable
 
     public LocalStore(string dataDirectory, TimeSpan? lockTimeout = null)
     {
-        ArgumentException.ThrowIfNullOrEmpty(dataDirectory);
-        _dataDirectory = dataDirectory;
+        _dataDirectory = PrivateFiles.AbsolutePath(dataDirectory);
         _lockTimeout = lockTimeout ?? DefaultLockTimeout;
-        DatabasePath = Path.Combine(dataDirectory, DatabaseFileName);
-        LockFilePath = Path.Combine(dataDirectory, LockFileName);
+        DatabasePath = Path.Combine(_dataDirectory, DatabaseFileName);
+        LockFilePath = Path.Combine(_dataDirectory, LockFileName);
     }
 
     public string DataDirectory => _dataDirectory;
@@ -56,8 +55,8 @@ internal sealed class LocalStore : IDisposable
         ObjectDisposedException.ThrowIf(_disposed, this);
         PrivateFiles.EnsurePrivateDirectory(_dataDirectory);
 
-        long deadline = Stopwatch.GetTimestamp() + (long)(_lockTimeout.TotalSeconds * Stopwatch.Frequency);
-        while (true)
+        long start = Stopwatch.GetTimestamp();
+        do
         {
             cancellationToken.ThrowIfCancellationRequested();
             try
@@ -68,15 +67,18 @@ internal sealed class LocalStore : IDisposable
             }
             catch (IOException)
             {
-                if (Stopwatch.GetTimestamp() >= deadline)
+                TimeSpan remaining = _lockTimeout - Stopwatch.GetElapsedTime(start);
+                if (remaining < TimeSpan.FromMilliseconds(1))
                 {
-                    throw new LockTimeoutException(
-                        $"Could not acquire the CLI state lock '{LockFilePath}' within {_lockTimeout.TotalSeconds:0.#} s; another garmin invocation may be running.");
+                    break; // Task.Delay truncates sub-millisecond intervals to zero.
                 }
 
-                await Task.Delay(LockRetryDelay, cancellationToken);
+                await Task.Delay(remaining < LockRetryDelay ? remaining : LockRetryDelay, cancellationToken);
             }
-        }
+        } while (Stopwatch.GetElapsedTime(start) < _lockTimeout);
+
+        throw new LockTimeoutException(
+            $"Could not acquire the CLI state lock '{LockFilePath}' within {_lockTimeout.TotalSeconds:0.###} s; another garmin invocation may be running.");
     }
 
     /// <summary>

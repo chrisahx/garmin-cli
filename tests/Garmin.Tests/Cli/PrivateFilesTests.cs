@@ -1,4 +1,6 @@
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Garmin.Cli.Storage;
 
 namespace Garmin.Tests.Cli;
@@ -10,6 +12,98 @@ namespace Garmin.Tests.Cli;
 /// </summary>
 public sealed class PrivateFilesTests
 {
+
+    [Theory]
+    [InlineData(Architecture.Arm64, true)]
+    [InlineData(Architecture.X64, false)]
+    public void DarwinAbi_UsesProcessSpecificStatAndOpenConventions(Architecture process, bool arm64)
+    {
+        Assert.Equal(arm64, UnixKeySecurity.UsesDarwinArm64Abi(process));
+    }
+
+    [Fact]
+    public void RawOpen_RequestsOwnerOnlyModeBeforeFchmod()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        string path = temp.Combine("raw.key");
+        int fd = PrivateFiles.OpenUnixRawForTests(path, PrivateFiles.ExclusiveCreateFlagsUnix, 0x180);
+        Assert.True(fd >= 0);
+        using Microsoft.Win32.SafeHandles.SafeFileHandle handle = new(fd, ownsHandle: true);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(handle));
+    }
+
+    [Fact]
+    public void OpenPrivateFileForRead_RejectsInsecureFileBeforeReturningStream()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        string path = temp.Combine("insecure.key");
+        File.WriteAllBytes(path, []);
+        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.GroupRead);
+        Assert.Throws<KeySecurityException>(() =>
+        {
+            using FileStream _ = PrivateFiles.OpenPrivateFileForRead(path);
+        });
+    }
+
+    [Fact]
+    public void WindowsStateFiles_PreservePrivateGrantsAndTightenOtherGrants()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using TempDirectory temp = new();
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        foreach (string name in new[] { LocalStore.LockFileName, LocalStore.DatabaseFileName })
+        {
+            FileInfo file = new(temp.Combine(name));
+            FileSecurity security = new();
+            security.SetAccessRuleProtection(true, false);
+            security.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.Modify, AccessControlType.Allow));
+            using (file.Create(FileMode.CreateNew, FileSystemRights.Modify, FileShare.None, 4096, FileOptions.None, security))
+            {
+            }
+
+            const AccessControlSections access = AccessControlSections.Access;
+            string original = file.GetAccessControl(access).GetSecurityDescriptorSddlForm(access);
+            OpenStateFile();
+            Assert.Equal(original, file.GetAccessControl(access).GetSecurityDescriptorSddlForm(access));
+
+            security.AddAccessRule(new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.Read, AccessControlType.Allow));
+            file.SetAccessControl(security);
+            OpenStateFile();
+            FileSecurity tightened = file.GetAccessControl(access);
+            Assert.True(tightened.AreAccessRulesProtected);
+            AuthorizationRuleCollection rules = tightened.GetAccessRules(true, true, typeof(SecurityIdentifier));
+            Assert.Single(rules);
+            Assert.Equal(identity.User, rules[0]!.IdentityReference);
+
+            void OpenStateFile()
+            {
+                if (name == LocalStore.LockFileName)
+                {
+                    using FileStream held = PrivateFiles.OpenLockFile(file.FullName);
+                    Assert.ThrowsAny<IOException>(() => PrivateFiles.OpenLockFile(file.FullName));
+                }
+                else
+                {
+                    PrivateFiles.EnsurePrivateStateFile(file.FullName);
+                }
+            }
+        }
+    }
 
     [Fact]
     public void EnsurePrivateDirectory_CreatesDirectoryWithOwnerOnlyMode()

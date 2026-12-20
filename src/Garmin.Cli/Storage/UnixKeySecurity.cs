@@ -11,6 +11,15 @@ namespace Garmin.Cli.Storage;
 /// </summary>
 internal static class UnixKeySecurity
 {
+    // XNU stat.h:563-567 uses __DARWIN_INODE64. cdefs.h:757-771,885-890,927 expands it
+    // to the unsuffixed symbol on arm64 and $INODE64 on x64 (including Rosetta processes).
+    internal static bool UsesDarwinArm64Abi(Architecture process) => process switch
+    {
+        Architecture.Arm64 => true,
+        Architecture.X64 => false,
+        _ => throw new PlatformNotSupportedException($"Unsupported Darwin ABI: {process}."),
+    };
+
     // st_mode type bits and the exact D011-required mode values (type bits + permission bits).
     private const ushort S_IFMT = 0xF000;
     private const ushort S_IFDIR = 0x4000;
@@ -56,7 +65,7 @@ internal static class UnixKeySecurity
     /// <summary>
     /// Validates the file behind an already-opened descriptor (F4), binding the D011 checks to the
     /// inode actually opened rather than the path: on Linux <c>statx</c> through the kernel's
-    /// <c>/proc/self/fd</c> link stats the open file; on macOS <c>fstat$INODE64</c> does. This
+    /// <c>/proc/self/fd</c> link stats the open file; on macOS <c>fstat</c> does. This
     /// closes the validate-then-open TOCTOU window a path-based check leaves.
     /// </summary>
     public static void ValidateOpenFileDescriptor(IntPtr fileDescriptor, string path)
@@ -140,7 +149,7 @@ internal static class UnixKeySecurity
     public static void RejectAncestorLinks(string path)
     {
         ArgumentException.ThrowIfNullOrEmpty(path);
-        string fullPath = Path.GetFullPath(path);
+        string fullPath = PrivateFiles.AbsolutePath(path);
 
         foreach (string component in EnumerateComponents(fullPath))
         {
@@ -205,10 +214,11 @@ internal static class UnixKeySecurity
     {
         stat = default;
 
-        // macOS: lstat$INODE64 never follows symlinks, so noFollow is implicit. Only reachable
-        // on macOS (review-only on this Linux host).
         DarwinStat64 macBuffer = default;
-        if (Lstat(path, ref macBuffer) != 0)
+        int result = UsesDarwinArm64Abi(RuntimeInformation.ProcessArchitecture)
+            ? LstatArm64(path, ref macBuffer)
+            : LstatX64(path, ref macBuffer);
+        if (result != 0)
         {
             return false;
         }
@@ -238,10 +248,11 @@ internal static class UnixKeySecurity
 
     private static FileStat FstatMacOs(IntPtr fileDescriptor, string path)
     {
-        // macOS: fstat$INODE64 stats the open descriptor directly (F4). Review-only on this
-        // Linux host; symbol availability on macOS arm64 is unverified here.
         DarwinStat64 buffer = default;
-        if (Fstat(fileDescriptor.ToInt32(), ref buffer) != 0)
+        int result = UsesDarwinArm64Abi(RuntimeInformation.ProcessArchitecture)
+            ? FstatArm64(fileDescriptor.ToInt32(), ref buffer)
+            : FstatX64(fileDescriptor.ToInt32(), ref buffer);
+        if (result != 0)
         {
             throw StatFailedException(path);
         }
@@ -297,7 +308,7 @@ internal static class UnixKeySecurity
     [StructLayout(LayoutKind.Sequential, Size = 256)]
     private struct DarwinStat64
     {
-        // __DARWIN_STRUCT_STAT64 (XNU bsd/sys/stat.h), the struct lstat$INODE64/fstat$INODE64
+        // __DARWIN_STRUCT_STAT64 (XNU bsd/sys/stat.h), the struct lstat/fstat
         // fill when __DARWIN_64_BIT_INO_T is set. Field widths per XNU bsd/sys/_types.h:
         // dev_t st_dev@0 (__int32_t), mode_t st_mode@4 (__uint16_t), nlink_t st_nlink@6
         // (__uint16_t), __darwin_ino64_t st_ino@8 (__uint64_t), uid_t st_uid@16 (__uint32_t),
@@ -315,12 +326,17 @@ internal static class UnixKeySecurity
     private static extern int Statx(int dirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, ref StatxBuffer buffer);
 
     // macOS resolves lstat/fstat through libSystem explicitly ("libc" is the glibc/musl name).
-    // The $INODE64 entry points fill the 64-bit-inode __DARWIN_STRUCT_STAT64 layout (F1).
+    [DllImport("libSystem.dylib", EntryPoint = "lstat", SetLastError = true)]
+    private static extern int LstatArm64([MarshalAs(UnmanagedType.LPUTF8Str)] string path, ref DarwinStat64 buffer);
+
+    [DllImport("libSystem.dylib", EntryPoint = "fstat", SetLastError = true)]
+    private static extern int FstatArm64(int fileDescriptor, ref DarwinStat64 buffer);
+
     [DllImport("libSystem.dylib", EntryPoint = "lstat$INODE64", SetLastError = true)]
-    private static extern int Lstat([MarshalAs(UnmanagedType.LPUTF8Str)] string path, ref DarwinStat64 buffer);
+    private static extern int LstatX64([MarshalAs(UnmanagedType.LPUTF8Str)] string path, ref DarwinStat64 buffer);
 
     [DllImport("libSystem.dylib", EntryPoint = "fstat$INODE64", SetLastError = true)]
-    private static extern int Fstat(int fileDescriptor, ref DarwinStat64 buffer);
+    private static extern int FstatX64(int fileDescriptor, ref DarwinStat64 buffer);
 
     [DllImport("libc", EntryPoint = "geteuid", SetLastError = true)]
     private static extern uint GetEuid();

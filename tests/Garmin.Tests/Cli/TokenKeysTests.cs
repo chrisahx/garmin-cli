@@ -1,5 +1,6 @@
 using System.Security.Cryptography;
 using Garmin.Cli.Auth;
+using Garmin.Cli.Storage;
 using Latchkey;
 
 namespace Garmin.Tests.Cli;
@@ -188,32 +189,39 @@ public sealed class TokenKeysTests
     // ---- T007-TC06: recorded provider load never infers or migrates ----
 
     [Fact]
-    public void Load_RecordedNativeProvider_LoadsNativeKeyWithoutInference()
+    public async Task Load_RecordedNativeProvider_LoadsNativeKeyWithoutInference()
     {
         using TempDirectory temp = new();
 
-        // Env holds a DIFFERENT valid key and a file key exists — both must be ignored for a
-        // login whose recorded provider is Native.
-        Dictionary<string, string?> environment = new()
-        {
-            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
-        };
-        FileTokenKey fileKey = NewFileTokenKey(temp);
-        byte[] fileKeyValue = fileKey.CreateNew();
+        using LocalStore store = new(temp.Combine("data"));
+        await store.OpenAsync();
+        await using StateLock held = await store.LockAsync();
 
+        FileTokenKey fileKey = new(store.DatabasePath, temp.Combine("config"));
+        string entry = "token-encryption-v1-" + fileKey.StoreId;
         byte[] nativeKey = RandomNumberGenerator.GetBytes(32);
         FakeNativeTokenStore native = new();
-        native.Set(NativeEntry(temp), nativeKey);
-        TokenKeys keys = NewTokenKeys(temp, environment, () => native);
+        native.Set(entry, nativeKey);
+        store.SaveCredentials([1], KeyProvider.Native);
 
-        byte[] loaded = keys.Load(KeyProvider.Native);
+        // Both competitors outrank Native on new login, but neither may override a recorded row.
+        byte[] environmentKey = RandomNumberGenerator.GetBytes(32);
+        byte[] fileKeyValue = fileKey.CreateNew();
+        TokenKeys keys = new(fileKey, () => Convert.ToBase64String(environmentKey), () => native);
+
+        CredentialRow? recorded = store.GetCredentials();
+        Assert.NotNull(recorded);
+        Assert.Equal((int)KeyProvider.Native, recorded.KeyProvider);
+        byte[] loaded = keys.Load((KeyProvider)recorded.KeyProvider);
 
         Assert.Equal(nativeKey, loaded);
         Assert.NotEqual(fileKeyValue, loaded);
-
-        // Loading is pure: the provider and the stored key are unchanged afterwards.
-        Assert.Equal(nativeKey, keys.Load(KeyProvider.Native));
-        Assert.Equal(nativeKey, native.GetBytes(NativeEntry(temp)));
+        Assert.NotEqual(environmentKey, loaded);
+        CredentialRow? reread = store.GetCredentials();
+        Assert.NotNull(reread);
+        Assert.Equal(recorded.KeyProvider, reread.KeyProvider);
+        Assert.Equal(nativeKey, keys.Load((KeyProvider)reread.KeyProvider));
+        Assert.Equal(nativeKey, native.GetBytes(entry));
     }
 
     // ---- F9/D020: store-scoped native entries ----
