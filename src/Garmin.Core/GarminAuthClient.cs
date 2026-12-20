@@ -62,13 +62,26 @@ public sealed class GarminAuthClient
     private static DateTimeOffset ParseExpiresAt(string accessToken, int statusCode)
     {
         string[] segments = accessToken.Split('.');
-        if (segments.Length != 3)
+        if (!HasCompactTokenStructure(segments))
         {
             throw MalformedToken(statusCode);
         }
 
         byte[] payload = DecodePayload(segments[1], statusCode);
         return ReadExp(payload, statusCode);
+    }
+
+    /// <summary>
+    /// True when the segments form the compact JWT structure: three non-empty segments whose
+    /// outer (header and signature) segments use the base64url alphabet.
+    /// </summary>
+    private static bool HasCompactTokenStructure(string[] segments)
+    {
+        return segments.Length == 3
+            && segments[0].Length > 0
+            && segments[2].Length > 0
+            && IsBase64UrlSegment(segments[0])
+            && IsBase64UrlSegment(segments[2]);
     }
 
     /// <summary>Decodes the base64url payload segment of a JWT.</summary>

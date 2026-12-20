@@ -173,6 +173,50 @@ public class GarminClientTests
         Assert.Contains("400", exception.Message);
     }
 
+    // T001-TC23 (remediation R1): a malformed JSON property name must not mask status, Retry-After, or valid fields.
+    [Fact]
+    public async Task GetAsync_MalformedErrorPropertyName_ThrowsWithStatusCodeAndRetainsValidFields()
+    {
+        var tokenProvider = new MockTokenProvider("tok-1");
+        using var handler = new FakeHttpMessageHandler();
+#pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
+        var response = new HttpResponseMessage((HttpStatusCode)429)
+        {
+            Content = new StringContent("""{"\uD800":"ignored","requestId":"req-9"}"""),
+        };
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+        handler.EnqueueResponse(response);
+#pragma warning restore CA2000
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, tokenProvider);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => client.Transport.GetAsync<List<string>>(ProbePath));
+
+        Assert.Equal(429, exception.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
+        Assert.Equal("req-9", exception.RequestId);
+    }
+
+    // T001-TC27 (added, reviewer-suggested): each request uses the provider's most recently returned token (D002/D003).
+    [Fact]
+    public async Task GetAsync_UsesRotatingProviderTokenPerRequest()
+    {
+        var tokenProvider = new RotatingTokenProvider("tok-1", "tok-2");
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueJson("[]");
+        handler.EnqueueJson("[]");
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, tokenProvider);
+
+        await client.Transport.GetAsync<List<string>>(ProbePath);
+        await client.Transport.GetAsync<List<string>>(ProbePath);
+
+        Assert.Equal(2, handler.Requests.Count);
+        Assert.Equal("Bearer tok-1", handler.Requests[0].GetHeader("Authorization"));
+        Assert.Equal("Bearer tok-2", handler.Requests[1].GetHeader("Authorization"));
+    }
+
     // T001-TC10 (added): public constructors reject null dependencies.
     [Fact]
     public void Constructor_NullArguments_ThrowsArgumentNullException()
@@ -195,5 +239,15 @@ internal sealed class MockTokenProvider(string token) : IGarminTokenProvider
     {
         CallCount++;
         return ValueTask.FromResult(token);
+    }
+}
+
+internal sealed class RotatingTokenProvider(params string[] tokens) : IGarminTokenProvider
+{
+    private int _index;
+
+    public ValueTask<string> GetAccessTokenAsync(CancellationToken cancellationToken = default)
+    {
+        return ValueTask.FromResult(tokens[_index++ % tokens.Length]);
     }
 }

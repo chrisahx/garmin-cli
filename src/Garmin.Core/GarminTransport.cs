@@ -187,19 +187,18 @@ internal sealed class GarminTransport
     {
         foreach (JsonProperty property in root.EnumerateObject())
         {
-            if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
-                && property.Value.ValueKind == JsonValueKind.String)
+            try
             {
-                try
+                if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String)
                 {
                     return property.Value.GetString();
                 }
-                catch (InvalidOperationException)
-                {
-                    // Malformed UTF-16 (e.g. an unpaired surrogate escape) parses but cannot be
-                    // read; treat this optional field as absent instead of masking the API failure.
-                    return null;
-                }
+            }
+            catch (InvalidOperationException)
+            {
+                // Malformed UTF-16 (e.g. an unpaired surrogate escape) parses but cannot be
+                // materialized; skip this optional property instead of masking the API failure.
             }
         }
 

@@ -95,6 +95,7 @@ public class GarminAuthClientTests
     [InlineData("header.eyJleHAiOjE4OTM0NTYwMDAsInoiOiI/Pz8ifQ.signature")] // decodes to {"exp":1893456000,"z":"???"}
     public async Task ExchangeApiKeyAsync_PayloadWithStandardBase64Characters_ThrowsGarminApiException(string jwt)
     {
+        ArgumentNullException.ThrowIfNull(jwt);
         string payloadSegment = jwt.Split('.')[1];
         Assert.True(
             payloadSegment.Contains('+') || payloadSegment.Contains('/'),
@@ -189,6 +190,44 @@ public class GarminAuthClientTests
 
         Assert.False(string.IsNullOrWhiteSpace(representation));
         Assert.DoesNotContain("secret-bearer-value", representation);
+    }
+
+    // T001-TC24 (remediation R2): a JSON envelope wrapping a JWT must be rejected, not accepted as a bearer token.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_JsonWrappedJwt_ThrowsGarminApiException()
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText("""{"token":"h.eyJleHAiOjE4OTM0NTYwMDB9.s"}""");
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
+    }
+
+    // T001-TC25 (remediation R2): a quoted JWT must be rejected — the quotes are not part of the compact token.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_QuotedJwt_ThrowsGarminApiException()
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText("\"h.eyJleHAiOjE4OTM0NTYwMDB9.s\"");
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
+    }
+
+    // T001-TC26 (remediation R2): malformed outer (header or signature) segments must be rejected.
+    [Theory]
+    [InlineData("h@der.eyJleHAiOjE4OTM0NTYwMDB9.s")] // invalid character in the header segment
+    [InlineData("h.eyJleHAiOjE4OTM0NTYwMDB9.s!g")] // invalid character in the signature segment
+    public async Task ExchangeApiKeyAsync_MalformedOuterSegment_ThrowsGarminApiException(string jwt)
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText(jwt);
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
     }
 
     private static string CreateJwtWithRawPayload(string payloadJson)
