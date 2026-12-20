@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
 using Garmin.Core;
@@ -274,6 +275,31 @@ public class GarminAuthClientTests
         Assert.Equal(200, exception.StatusCode);
         Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
         Assert.Contains("200", exception.Message);
+    }
+
+    // T001-TC30 (remediation B1): a gzip decompression failure must not mask the known 401 status or Retry-After.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_GZipDecompressionFailure_ThrowsGarminApiExceptionWithStatusAndRetryAfter()
+    {
+        using var handler = new FakeHttpMessageHandler();
+#pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
+        var response = new HttpResponseMessage(HttpStatusCode.Unauthorized)
+        {
+            Content = new FailingGZipContent(),
+        };
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+        handler.EnqueueResponse(response);
+#pragma warning restore CA2000
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => authClient.ExchangeApiKeyAsync("k"));
+
+        Assert.Equal(401, exception.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
+        Assert.Contains("401", exception.Message);
+        Assert.Single(handler.Requests);
     }
 
     private static string CreateJwtWithRawPayload(string payloadJson)

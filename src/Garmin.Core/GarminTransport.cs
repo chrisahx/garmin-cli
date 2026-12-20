@@ -13,6 +13,12 @@ internal sealed class GarminTransport
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
+    /// <summary>
+    /// Upper bound on the raw error body appended to the exception message; structured fields
+    /// are still extracted from the full body.
+    /// </summary>
+    private const int MaxErrorBodyInMessage = 512;
+
     private readonly HttpClient _httpClient;
     private readonly IGarminTokenProvider _tokenProvider;
 
@@ -98,7 +104,10 @@ internal sealed class GarminTransport
         string message = $"{method.Method} {path} returned HTTP {(int)response.StatusCode}";
         if (!string.IsNullOrWhiteSpace(body))
         {
-            message += $": {body.Trim()}";
+            string trimmedBody = body.Trim();
+            message += trimmedBody.Length <= MaxErrorBodyInMessage
+                ? $": {trimmedBody}"
+                : $": {trimmedBody[..MaxErrorBodyInMessage]}...[truncated]";
         }
 
         (string? ErrorCode, string? RequestId) errorFields = ExtractErrorFields(body);
@@ -136,6 +145,7 @@ internal sealed class GarminTransport
             or InvalidOperationException
             or ObjectDisposedException
             or IOException
+            or InvalidDataException // derives from SystemException, not IOException (e.g. gzip decompression failure)
             or OperationCanceledException;
     }
 

@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text;
 
@@ -134,6 +135,29 @@ public sealed class FailingContent : HttpContent
     protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
     {
         throw new IOException("Simulated response-body failure.");
+    }
+
+    protected override bool TryComputeLength(out long length)
+    {
+        length = -1;
+        return false;
+    }
+}
+
+/// <summary>
+/// Content that fails during gzip decompression, modeling a response body whose compressed
+/// data is malformed (for example a truncated or non-gzip payload). Mirrors the orchestrator's
+/// gzip-probe fixture: decompressing non-gzip bytes throws System.IO.InvalidDataException,
+/// which derives from SystemException rather than IOException.
+/// </summary>
+public sealed class FailingGZipContent : HttpContent
+{
+    protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+    {
+        byte[] notGzip = "not gzip at all"u8.ToArray();
+        using var source = new MemoryStream(notGzip);
+        using var gzip = new GZipStream(source, CompressionMode.Decompress, leaveOpen: true);
+        await gzip.CopyToAsync(stream); // throws System.IO.InvalidDataException on non-gzip input
     }
 
     protected override bool TryComputeLength(out long length)

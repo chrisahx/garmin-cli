@@ -229,6 +229,58 @@ public class GarminClientTests
         Assert.Throws<ArgumentNullException>(() => new GarminClient(httpClient, null!));
         Assert.Throws<ArgumentNullException>(() => new GarminAuthClient(null!));
     }
+
+    // T001-TC31 (remediation B1): a gzip decompression failure must not mask the known 429 status or Retry-After.
+    [Fact]
+    public async Task GetAsync_GZipDecompressionFailure_ThrowsWithStatusCodeAndRetryAfter()
+    {
+        var tokenProvider = new MockTokenProvider("tok-1");
+        using var handler = new FakeHttpMessageHandler();
+#pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
+        var response = new HttpResponseMessage((HttpStatusCode)429)
+        {
+            Content = new FailingGZipContent(),
+        };
+        response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
+        handler.EnqueueResponse(response);
+#pragma warning restore CA2000
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, tokenProvider);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => client.Transport.GetAsync<List<string>>(ProbePath));
+
+        Assert.Equal(429, exception.StatusCode);
+        Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
+        Assert.Contains("429", exception.Message);
+        Assert.Single(handler.Requests);
+    }
+
+    // T001-TC32 (remediation S1 hardening): a large error body is truncated in the exception message
+    // while structured fields are still extracted from the full body.
+    [Fact]
+    public async Task GetAsync_LargeErrorBody_TruncatesMessageButRetainsStructuredFields()
+    {
+        var tokenProvider = new MockTokenProvider("tok-1");
+        using var handler = new FakeHttpMessageHandler();
+        string padding = new string('x', 2000);
+        string largeBody =
+            $$"""{"errorCode":"bad_request","requestId":"req-9","detail":"{{padding}}"}""";
+        handler.EnqueueJson(largeBody, HttpStatusCode.BadRequest);
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, tokenProvider);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => client.Transport.GetAsync<List<string>>(ProbePath));
+
+        Assert.Equal(400, exception.StatusCode);
+        Assert.Equal("bad_request", exception.ErrorCode);
+        Assert.Equal("req-9", exception.RequestId);
+        Assert.Contains("bad_request", exception.Message);
+        Assert.DoesNotContain(padding, exception.Message);
+        Assert.Contains("[truncated]", exception.Message);
+        Assert.Single(handler.Requests);
+    }
 }
 
 internal sealed class MockTokenProvider(string token) : IGarminTokenProvider
