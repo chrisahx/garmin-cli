@@ -230,9 +230,60 @@ public class GarminAuthClientTests
         await Assert.ThrowsAsync<GarminApiException>(() => authClient.ExchangeApiKeyAsync("k"));
     }
 
+    // T001-TC28 (remediation N1): a malformed property name in the payload must map to GarminApiException, not leak.
+    [Theory]
+    [InlineData("""{"\uD800":1}""")]
+    [InlineData("""{"exp":1893456000,"\uD800":1}""")]
+    public async Task ExchangeApiKeyAsync_MalformedPayloadPropertyName_ThrowsGarminApiException(string payloadJson)
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText(CreateJwtWithRawPayload(payloadJson));
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => authClient.ExchangeApiKeyAsync("k"));
+
+        Assert.Equal(200, exception.StatusCode);
+        Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
+        Assert.Contains("200", exception.Message);
+    }
+
+    // T001-TC29 (remediation N2): a payload containing invalid UTF-8 must be rejected, not accepted.
+    [Fact]
+    public async Task ExchangeApiKeyAsync_PayloadWithInvalidUtf8_ThrowsGarminApiException()
+    {
+        byte[] payload = Encoding.UTF8.GetBytes("""{"exp":1893456000,"x":"!"}""");
+        for (int i = 0; i < payload.Length; i++)
+        {
+            if (payload[i] == (byte)'!')
+            {
+                payload[i] = 0xff;
+                break;
+            }
+        }
+
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueText(CreateJwtWithRawPayloadBytes(payload));
+        using var httpClient = handler.CreateClient();
+        var authClient = new GarminAuthClient(httpClient);
+
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
+            () => authClient.ExchangeApiKeyAsync("k"));
+
+        Assert.Equal(200, exception.StatusCode);
+        Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
+        Assert.Contains("200", exception.Message);
+    }
+
     private static string CreateJwtWithRawPayload(string payloadJson)
     {
-        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(payloadJson))
+        return CreateJwtWithRawPayloadBytes(Encoding.UTF8.GetBytes(payloadJson));
+    }
+
+    private static string CreateJwtWithRawPayloadBytes(byte[] payloadBytes)
+    {
+        string encoded = Convert.ToBase64String(payloadBytes)
             .TrimEnd('=')
             .Replace('+', '-')
             .Replace('/', '_');

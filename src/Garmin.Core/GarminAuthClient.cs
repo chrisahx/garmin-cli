@@ -1,4 +1,5 @@
 using System.Net.Http.Headers;
+using System.Text;
 using System.Text.Json;
 
 namespace Garmin.Core;
@@ -20,6 +21,11 @@ public sealed record GarminToken(string AccessToken, DateTimeOffset ExpiresAt)
 public sealed class GarminAuthClient
 {
     internal const string TokenPath = "/personalapitoken-service/personal-api/personal-api-key/token";
+
+    /// <summary>Strict UTF-8 decoder that throws on invalid byte sequences instead of replacing them.</summary>
+    private static readonly UTF8Encoding StrictUtf8 = new(
+        encoderShouldEmitUTF8Identifier: false,
+        throwOnInvalidBytes: true);
 
     private readonly HttpClient _httpClient;
 
@@ -84,7 +90,7 @@ public sealed class GarminAuthClient
             && IsBase64UrlSegment(segments[2]);
     }
 
-    /// <summary>Decodes the base64url payload segment of a JWT.</summary>
+    /// <summary>Decodes the base64url payload segment of a JWT, rejecting non-base64url characters and invalid UTF-8.</summary>
     private static byte[] DecodePayload(string payloadSegment, int statusCode)
     {
         if (!IsBase64UrlSegment(payloadSegment))
@@ -94,9 +100,18 @@ public sealed class GarminAuthClient
 
         try
         {
-            return Convert.FromBase64String(ToBase64(payloadSegment));
+            byte[] payload = Convert.FromBase64String(ToBase64(payloadSegment));
+
+            // JsonDocument.Parse does not validate UTF-8 inside string content; decode strictly
+            // here so payloads with invalid bytes are rejected instead of partially accepted.
+            StrictUtf8.GetString(payload);
+            return payload;
         }
         catch (FormatException)
+        {
+            throw MalformedToken(statusCode);
+        }
+        catch (DecoderFallbackException)
         {
             throw MalformedToken(statusCode);
         }
@@ -133,6 +148,12 @@ public sealed class GarminAuthClient
         }
         catch (ArgumentOutOfRangeException)
         {
+            throw MalformedToken(statusCode);
+        }
+        catch (InvalidOperationException)
+        {
+            // TryGetProperty can throw while decoding escaped property names (e.g. lone-surrogate
+            // escapes); treat it as a malformed payload like the other parse failures.
             throw MalformedToken(statusCode);
         }
 
