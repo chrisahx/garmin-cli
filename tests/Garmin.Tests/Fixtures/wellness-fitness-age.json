@@ -1,0 +1,9 @@
+[
+  {
+    "chronologicalAge": 40,
+    "fitnessAge": 37.5,
+    "components": {
+      "restingHeartRate": { "value": 59, "targetValue": 56.5, "stale": true, "staleInputs": ["heartRate"] }
+    }
+  }
+]

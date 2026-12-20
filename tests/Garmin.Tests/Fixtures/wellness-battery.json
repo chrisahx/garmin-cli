@@ -1,0 +1,13 @@
+[
+  {
+    "date": "2026-01-05",
+    "charged": 42,
+    "bodyBatteryValuesArray": [[{ "value": 71 }]],
+    "bodyBatteryValueDescriptorDTOList": [
+      { "bodyBatteryValueDescriptorIndex": 0, "bodyBatteryValueDescriptorKey": "level" }
+    ],
+    "bodyBatteryActivityEvent": [{ "eventType": "NAP", "bodyBatteryImpact": 4 }],
+    "bodyBatteryDynamicFeedbackEvent": { "bodyBatteryLevel": "71" },
+    "endOfDayBodyBatteryDynamicFeedbackEvent": { "bodyBatteryLevel": "25" }
+  }
+]

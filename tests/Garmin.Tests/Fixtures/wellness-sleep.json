@@ -1,0 +1,10 @@
+{
+  "calendarDate": "2026-01-05",
+  "sleepTimeSeconds": 27000,
+  "sleepStartTimestampGMT": "2026-01-04T22:00:00Z",
+  "sleepScores": { "overall": { "value": 85 } },
+  "sleepNeed": { "calendarDate": "2026-01-05", "baseline": 470 },
+  "nextSleepNeed": { "actual": 460 },
+  "dailyNapDTOS": [{ "napTimeSec": 900 }],
+  "sleepAlignment": { "optimalSleepWindowStartMins": 1320 }
+}
