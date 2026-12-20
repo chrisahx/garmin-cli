@@ -1,0 +1,284 @@
+using System.Security.Cryptography;
+using Garmin.Cli.Auth;
+using Latchkey;
+
+namespace Garmin.Tests.Cli;
+
+/// <summary>Covers T007-TC05 and T007-TC06 (AC3/D011): new-login selection order and recorded-provider loading.</summary>
+public sealed class TokenKeysTests
+{
+    private static FileTokenKey NewFileTokenKey(TempDirectory temp) =>
+        new(temp.Combine("data", "garmin.db"), temp.Combine("config"));
+
+    private static TokenKeys NewTokenKeys(
+        TempDirectory temp,
+        Dictionary<string, string?> environment,
+        Func<INativeTokenStore> createNativeStore) =>
+        new(
+            NewFileTokenKey(temp),
+            () => environment.TryGetValue(TokenKeys.EnvironmentKeyVariable, out string? value) ? value : null,
+            createNativeStore);
+
+    private static Dictionary<string, string?> EmptyEnvironment() => new();
+
+    // ---- T007-TC05(a): valid env key -> External, never deleted on logout path ----
+
+    [Fact]
+    public void Select_ValidEnvironmentKey_SelectsExternal()
+    {
+        using TempDirectory temp = new();
+        byte[] environmentKey = RandomNumberGenerator.GetBytes(32);
+        Dictionary<string, string?> environment = new()
+        {
+            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(environmentKey),
+        };
+        FakeNativeTokenStore native = new();
+        TokenKeys keys = NewTokenKeys(temp, environment, () => native);
+
+        KeySelection selection = keys.Select();
+
+        Assert.Equal(KeyProvider.External, selection.Provider);
+        Assert.Equal(environmentKey, selection.Key);
+        Assert.False(selection.UsedKeyFileFallback);
+        Assert.Equal(0, native.SetCount); // the native store is never consulted
+    }
+
+    [Fact]
+    public void Delete_ExternalProvider_NeverDeletesTheKey()
+    {
+        using TempDirectory temp = new();
+        Dictionary<string, string?> environment = new()
+        {
+            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        };
+        FakeNativeTokenStore native = new();
+        native.Set(TokenKeys.NativeEntryName, RandomNumberGenerator.GetBytes(32));
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+        TokenKeys keys = NewTokenKeys(temp, environment, () => native);
+
+        keys.Delete(KeyProvider.External);
+
+        // The unrelated native entry survives and no file key is touched.
+        Assert.NotNull(native.GetBytes(TokenKeys.NativeEntryName));
+        Assert.False(File.Exists(fileKey.KeyFilePath));
+    }
+
+    // ---- T007-TC05(b): invalid env key -> hard failure, no fallback ----
+
+    [Fact]
+    public void Select_InvalidEnvironmentKeyLength_HardFailsWithoutFallback()
+    {
+        using TempDirectory temp = new();
+        Dictionary<string, string?> environment = new()
+        {
+            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(16)),
+        };
+        FakeNativeTokenStore native = new();
+        TokenKeys keys = NewTokenKeys(temp, environment, () => native);
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+
+        Assert.Throws<InvalidEncryptionKeyException>(() => keys.Select());
+
+        // No fallback attempted: neither the native store nor a file key was touched.
+        Assert.Equal(0, native.SetCount);
+        Assert.False(File.Exists(fileKey.KeyFilePath));
+    }
+
+    [Fact]
+    public void Select_MalformedBase64EnvironmentKey_HardFailsWithoutFallback()
+    {
+        using TempDirectory temp = new();
+        Dictionary<string, string?> environment = new()
+        {
+            [TokenKeys.EnvironmentKeyVariable] = "not!valid base64",
+        };
+        TokenKeys keys = NewTokenKeys(temp, environment, () => new FakeNativeTokenStore());
+
+        Assert.Throws<InvalidEncryptionKeyException>(() => keys.Select());
+    }
+
+    // ---- T007-TC05(c): no env + existing file key -> reuse ----
+
+    [Fact]
+    public void Select_ExistingFileKey_ReusesItWithoutNativeOrFallback()
+    {
+        using TempDirectory temp = new();
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+        byte[] existingKey = fileKey.CreateNew();
+        FakeNativeTokenStore native = new();
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => native);
+
+        KeySelection selection = keys.Select();
+
+        Assert.Equal(KeyProvider.File, selection.Provider);
+        Assert.Equal(existingKey, selection.Key);
+        Assert.False(selection.UsedKeyFileFallback); // reuse is not a fallback
+        Assert.Equal(0, native.SetCount); // the native store is never consulted
+    }
+
+    // ---- T007-TC05(d): no env + native unavailable/error -> File fallback with signal ----
+
+    [Fact]
+    public void Select_NativeStoreThrows_FallsBackToFileKeyWithSignal()
+    {
+        using TempDirectory temp = new();
+        FakeNativeTokenStore native = new();
+        native.ThrowOnSet = new InvalidOperationException("keyring locked");
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => native);
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+
+        KeySelection selection = keys.Select();
+
+        Assert.Equal(KeyProvider.File, selection.Provider);
+        Assert.True(selection.UsedKeyFileFallback);
+        Assert.Equal(FileTokenKey.KeySizeInBytes, selection.Key.Length);
+        Assert.NotNull(fileKey.TryLoad()); // the fallback key was written and is loadable
+    }
+
+    [Fact]
+    public void Select_NativeStoreUnavailable_FallsBackToFileKeyWithSignal()
+    {
+        using TempDirectory temp = new();
+        TokenKeys keys = NewTokenKeys(
+            temp,
+            EmptyEnvironment(),
+            static () => throw new LatchkeyBackendUnavailableException("no usable OS credential store"));
+
+        KeySelection selection = keys.Select();
+
+        Assert.Equal(KeyProvider.File, selection.Provider);
+        Assert.True(selection.UsedKeyFileFallback);
+    }
+
+    [Fact]
+    public void Select_NativeReadBackMismatch_FallsBackToFileKeyAndCleansOrphan()
+    {
+        // Added case: the D011 write/read-back/fixed-time-compare protocol rejects a store that
+        // does not return what it was given, and does not leave a corrupt orphan entry behind.
+        using TempDirectory temp = new();
+        FakeNativeTokenStore native = new();
+        native.CorruptReadBack = true;
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => native);
+
+        KeySelection selection = keys.Select();
+
+        Assert.Equal(KeyProvider.File, selection.Provider);
+        Assert.True(selection.UsedKeyFileFallback);
+        Assert.Equal(0, native.EntryCount); // the mismatched orphan entry was removed
+    }
+
+    // ---- T007-TC06: recorded provider load never infers or migrates ----
+
+    [Fact]
+    public void Load_RecordedNativeProvider_LoadsNativeKeyWithoutInference()
+    {
+        using TempDirectory temp = new();
+
+        // Env holds a DIFFERENT valid key and a file key exists — both must be ignored for a
+        // login whose recorded provider is Native.
+        Dictionary<string, string?> environment = new()
+        {
+            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32)),
+        };
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+        byte[] fileKeyValue = fileKey.CreateNew();
+
+        byte[] nativeKey = RandomNumberGenerator.GetBytes(32);
+        FakeNativeTokenStore native = new();
+        native.Set(TokenKeys.NativeEntryName, nativeKey);
+        TokenKeys keys = NewTokenKeys(temp, environment, () => native);
+
+        byte[] loaded = keys.Load(KeyProvider.Native);
+
+        Assert.Equal(nativeKey, loaded);
+        Assert.NotEqual(fileKeyValue, loaded);
+
+        // Loading is pure: the provider and the stored key are unchanged afterwards.
+        Assert.Equal(nativeKey, keys.Load(KeyProvider.Native));
+        Assert.Equal(nativeKey, native.GetBytes(TokenKeys.NativeEntryName));
+    }
+
+    [Fact]
+    public void Load_RecordedExternalProvider_ReadsTheEnvironment()
+    {
+        using TempDirectory temp = new();
+        byte[] environmentKey = RandomNumberGenerator.GetBytes(32);
+        Dictionary<string, string?> environment = new()
+        {
+            [TokenKeys.EnvironmentKeyVariable] = Convert.ToBase64String(environmentKey),
+        };
+        TokenKeys keys = NewTokenKeys(temp, environment, () => new FakeNativeTokenStore());
+
+        Assert.Equal(environmentKey, keys.Load(KeyProvider.External));
+    }
+
+    [Fact]
+    public void Load_RecordedExternalProviderWithoutEnvironment_HardFails()
+    {
+        using TempDirectory temp = new();
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => new FakeNativeTokenStore());
+
+        Assert.Throws<InvalidEncryptionKeyException>(() => keys.Load(KeyProvider.External));
+    }
+
+    [Fact]
+    public void Load_RecordedFileProvider_ReadsTheKeyFile()
+    {
+        using TempDirectory temp = new();
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+        byte[] fileKeyValue = fileKey.CreateNew();
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => new FakeNativeTokenStore());
+
+        Assert.Equal(fileKeyValue, keys.Load(KeyProvider.File));
+    }
+
+    [Fact]
+    public void Load_RecordedFileProviderWithoutKeyFile_Throws()
+    {
+        using TempDirectory temp = new();
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => new FakeNativeTokenStore());
+
+        Assert.Throws<InvalidOperationException>(() => keys.Load(KeyProvider.File));
+    }
+
+    // ---- Logout key deletion (supports T007-TC08's fake-store failure path) ----
+
+    [Fact]
+    public void Delete_NativeProvider_RemovesTheEntry()
+    {
+        using TempDirectory temp = new();
+        FakeNativeTokenStore native = new();
+        native.Set(TokenKeys.NativeEntryName, RandomNumberGenerator.GetBytes(32));
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => native);
+
+        keys.Delete(KeyProvider.Native);
+
+        Assert.Null(native.GetBytes(TokenKeys.NativeEntryName));
+    }
+
+    [Fact]
+    public void Delete_FileProvider_RemovesTheKeyFile()
+    {
+        using TempDirectory temp = new();
+        FileTokenKey fileKey = NewFileTokenKey(temp);
+        fileKey.CreateNew();
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), () => new FakeNativeTokenStore());
+
+        keys.Delete(KeyProvider.File);
+
+        Assert.False(File.Exists(fileKey.KeyFilePath));
+    }
+
+    [Fact]
+    public void Delete_NativeProviderWhenStoreUnavailable_PropagatesForCleanupRetry()
+    {
+        // The exception must propagate so T008 keeps the KeyCleanup row pending (D009 retryability).
+        using TempDirectory temp = new();
+        TokenKeys keys = NewTokenKeys(
+            temp,
+            EmptyEnvironment(),
+            static () => throw new LatchkeyBackendUnavailableException("no usable OS credential store"));
+
+        Assert.Throws<LatchkeyBackendUnavailableException>(() => keys.Delete(KeyProvider.Native));
+    }
+}
