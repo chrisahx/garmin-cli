@@ -25,5 +25,24 @@ internal static class CommandTree
             });
 
         // T009-T011: append per-domain registration lines here (serialized through this file).
+        configurator.AddBranch(
+            "activities",
+            activities =>
+            {
+                activities.AddCommand<ActivityListCommand>("list")
+                    .WithDescription("Search activities; only the filter options you set are sent.");
+                activities.AddCommand<ActivityGetCommand>("get")
+                    .WithDescription("Show activity details.");
+                activities.AddCommand<ActivityWorkoutsCommand>("workouts")
+                    .WithDescription("Show the workouts associated with an activity.");
+                activities.AddCommand<ActivityTypesCommand>("types")
+                    .WithDescription("List activity type keys and their parents.");
+                activities.AddCommand<ActivityDownloadCommand>("download")
+                    .WithDescription(
+                        "Download the original activity file; defaults to activity-<id>.zip in the "
+                        + "current directory and refuses to overwrite an existing file without --force.");
+                activities.AddCommand<ActivitySummaryCommand>("summary")
+                    .WithDescription("Show wellness activity summaries for a date range.");
+            });
     }
 }
