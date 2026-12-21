@@ -1,0 +1,9 @@
+[
+  {
+    "activityName": "Walk",
+    "calendarDate": { "localDate": "2026-01-03" },
+    "startTimestampGMT": { "date": "2026-01-03T08:30:00Z" },
+    "summaryTypeDataList": [{ "summaryType": "heartRate", "avgValue": 93.5 }],
+    "timeInZoneList": []
+  }
+]

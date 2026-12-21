@@ -1,0 +1,11 @@
+{
+  "activityId": 123456,
+  "activityName": "Hill repeats",
+  "metadataDTO": {
+    "userInfoDto": { "displayname": "sam", "fullname": "Sam Lee" },
+    "childIds": [5000000000],
+    "favorite": true
+  },
+  "summaryDTO": { "distance": 5200.7 },
+  "splitSummaries": [{ "splitType": "RUN", "distance": 1050.5 }]
+}

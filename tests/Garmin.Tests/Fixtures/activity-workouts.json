@@ -1,0 +1,6 @@
+[
+  {
+    "workoutName": "Tempo",
+    "steps": [{ "stepIndex": 1, "durationType": "time", "durationValue": 600.5 }]
+  }
+]
