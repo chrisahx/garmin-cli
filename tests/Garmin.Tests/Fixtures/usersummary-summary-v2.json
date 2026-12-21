@@ -1,0 +1,23 @@
+{
+  "data": [
+    {
+      "uuid": "ec57fe78-3779-40ad-9a7c-5be3fdd365c4",
+      "calendarDate": "2026-01-01",
+      "wellnessChronology": { "startTimestampLocal": "2026-01-01T00:00:00+02:00" },
+      "movement": { "steps": { "value": 8201, "distanceInMeters": 6050.5 } },
+      "calories": { "burnedActive": 410 },
+      "heartRate": { "restingValue": 56 },
+      "intensityMinutes": { "moderate": 21 },
+      "stress": { "restProportion": 0.25 },
+      "bodyBattery": {
+        "latestValue": 46,
+        "dynamicFeedbackEvent": { "bodyBatteryLevel": "46" },
+        "activityEvents": [ { "eventType": "ACTIVITY", "activityId": 6000000000 } ]
+      },
+      "hydration": { "consumedInFractionalMl": 1725.5 },
+      "respiration": { "avgValue": 15 },
+      "pulseOx": { "avgValue": 97 },
+      "jetLag": { "tripName": "Holiday" }
+    }
+  ]
+}

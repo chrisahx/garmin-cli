@@ -1,0 +1,16 @@
+{
+  "mealDate": "2026-01-05",
+  "mealDetails": [
+    {
+      "meal": { "mealName": "Breakfast" },
+      "mealNutritionContent": {},
+      "loggedFoods": [
+        {
+          "nutritionContent": { "calories": null, "numberOfUnits": 1, "servingUnit": "piece" },
+          "servingQty": 1,
+          "type": "FOOD"
+        }
+      ]
+    }
+  ]
+}

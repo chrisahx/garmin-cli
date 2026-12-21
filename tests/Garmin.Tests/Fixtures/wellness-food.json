@@ -1,0 +1,27 @@
+{
+  "mealDate": "2026-01-05",
+  "dayStartTime": { "hour": 5, "minute": 30, "second": 0, "nano": 0 },
+  "dailyNutritionGoals": { "calories": 2000, "carbs": 250, "fat": 70, "protein": 100 },
+  "loggedFoodsWithServingSizes": [
+    {
+      "foodImages": [{ "imageType": "0", "imageUrl": "https://example.test/toast.png" }],
+      "foodMetaData": { "foodName": "Toast", "languageCode": "EN", "regionCode": "US" },
+      "nutritionContents": [{ "calories": 80, "numberOfUnits": 1, "servingUnit": "piece" }]
+    }
+  ],
+  "mealDetails": [
+    {
+      "meal": { "mealId": 42, "mealName": "Breakfast" },
+      "mealNutritionContent": { "calories": 120, "protein": 4.5 },
+      "loggedFoods": [
+        {
+          "mealTime": "08:00:00",
+          "mealDateTimeWithOffset": "2026-01-05T08:00:00-07:00",
+          "nutritionContent": { "calories": 80, "numberOfUnits": 1, "servingUnit": "piece" },
+          "servingQty": 1.5,
+          "type": "FOOD"
+        }
+      ]
+    }
+  ]
+}

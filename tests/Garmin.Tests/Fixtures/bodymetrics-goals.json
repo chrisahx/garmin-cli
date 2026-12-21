@@ -1,0 +1,27 @@
+{
+  "userGoals": [
+    {
+      "userGoalCategory": "MANUAL",
+      "userGoalType": "WEIGHT_GRAMS",
+      "startDate": { "date": "2026-01-01T00:00:00Z", "localDate": "2026-01-01" },
+      "endDate": { "localDate": "2026-03-31" },
+      "goalName": "Spring target",
+      "goalValue": 71000,
+      "updateDate": { "localDate": "2026-01-02" },
+      "createDate": { "date": "2026-01-01T08:30:00Z", "localDate": "2026-01-01" },
+      "trackingPeriodType": "DAILY"
+    }
+  ],
+  "userGoalRanges": [
+    {
+      "userGoalCategory": "MANUAL",
+      "userGoalType": "WEIGHT_GRAMS",
+      "startDate": { "localDate": "2026-01-01" },
+      "endDate": { "localDate": "2026-01-07" },
+      "lowWeightGoalInGrams": 70500,
+      "highWeightGoalInGrams": 71500,
+      "weekNum": 1,
+      "trackingPeriodType": "SEVEN_DAYS"
+    }
+  ]
+}

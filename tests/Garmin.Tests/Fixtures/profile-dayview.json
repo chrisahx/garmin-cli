@@ -1,0 +1,45 @@
+{
+  "dayLog": {
+    "babyMovements": [
+      {
+        "count": 3,
+        "duration": 120000,
+        "movementType": "KICK",
+        "startTimestamp": { "date": "2026-01-05T10:00:00Z", "localDate": "2026-01-05" }
+      }
+    ],
+    "calendarDate": { "date": "2026-01-05T00:00:00Z", "localDate": "2026-01-05" },
+    "discharge": ["normal"],
+    "flow": "medium",
+    "hasBabyMovement": true,
+    "hasGlucoseLog": false,
+    "moods": ["happy"],
+    "notes": "feeling good",
+    "ovulationDay": false,
+    "reportTimestamp": { "date": "2026-01-05T12:00:00Z", "localDate": "2026-01-05" },
+    "sexDrive": "medium",
+    "sexualActivity": "none",
+    "symptoms": ["cramps", "fatigue"],
+    "userProfilePk": 1234567890123456789
+  },
+  "daySummary": {
+    "currentPhase": 2,
+    "cycleType": "regular",
+    "dayInCycle": 5,
+    "daysUntilNextPhase": 1,
+    "fertileWindowStart": 10,
+    "lengthOfFertileWindow": 6,
+    "isSkinTempMct": true,
+    "overlapCycleList": [],
+    "periodLength": 5,
+    "predictedCycle": false,
+    "predictedCycleLength": 28,
+    "pregnancyCycle": false,
+    "startDate": { "date": "2026-01-01T00:00:00Z", "localDate": "2026-01-01" }
+  },
+  "weightGoals": {
+    "highWeightGoalInGrams": 75500.75,
+    "lowWeightGoalInGrams": 70250.25,
+    "weekNum": 12
+  }
+}

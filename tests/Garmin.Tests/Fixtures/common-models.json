@@ -1,0 +1,29 @@
+{
+  "connectDate": {
+    "date": "2026-01-01T00:00:00.0Z",
+    "localDate": "2026-01-01"
+  },
+  "connectTimestamp": {
+    "date": "2026-01-01T14:30:45.123Z",
+    "localDate": "2026-01-01"
+  },
+  "activityEvents": [
+    {
+      "eventType": "ACTIVITY",
+      "eventStartTimeGmt": "2026-01-01T08:15:00.0Z",
+      "timezoneOffset": -18000000,
+      "durationInMilliseconds": 3720000,
+      "bodyBatteryImpact": -12,
+      "feedbackType": "activity_intensity",
+      "shortFeedback": "Great workout"
+    }
+  ],
+  "feedbackEvents": [
+    {
+      "eventTimestampGmt": "2026-01-01T09:00:00.0Z",
+      "bodyBatteryLevel": "45",
+      "feedbackShortType": "positive",
+      "feedbackLongType": "Your body battery is recovering"
+    }
+  ]
+}
