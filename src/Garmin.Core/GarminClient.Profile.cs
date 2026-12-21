@@ -11,10 +11,12 @@ public partial class GarminClient
         bool? reducedResponse = null,
         bool? skipbm = null,
         bool? includeAnalysis = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant(
-            $"/periodichealth-service/menstrualcycle/dayview/{calendarDate:yyyy-MM-dd}");
+            $"/periodichealth-service/menstrualcycle/dayview/{calendarDate:yyyy-MM-dd}"
+        );
         List<string> query = new();
         if (todayDate.HasValue)
         {
@@ -43,18 +45,18 @@ public partial class GarminClient
     /// <summary>Gets the menstrual cycle summary for a calendar date.</summary>
     public Task<MenstrualCycleSummaryDTO> GetMenstrualCycleSummaryAsync(
         DateOnly calendarDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant(
-            $"/periodichealth-service/menstrualcycle/summary/{calendarDate:yyyy-MM-dd}");
+            $"/periodichealth-service/menstrualcycle/summary/{calendarDate:yyyy-MM-dd}"
+        );
         return _transport.GetAsync<MenstrualCycleSummaryDTO>(path, cancellationToken);
     }
 
     /// <summary>Gets the user's profile settings.</summary>
     public Task<UserSettingsDTO> GetUserProfileSettingsAsync(CancellationToken cancellationToken = default)
     {
-        return _transport.GetAsync<UserSettingsDTO>(
-            "/userprofile-service/userprofile/settings",
-            cancellationToken);
+        return _transport.GetAsync<UserSettingsDTO>("/userprofile-service/userprofile/settings", cancellationToken);
     }
 }

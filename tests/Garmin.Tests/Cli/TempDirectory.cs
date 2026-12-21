@@ -5,9 +5,7 @@ internal sealed class TempDirectory : IDisposable
 {
     public TempDirectory()
     {
-        Path = System.IO.Path.Combine(
-            System.IO.Path.GetTempPath(),
-            "garmin-cli-t007-" + Guid.NewGuid().ToString("N"));
+        Path = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "garmin-cli-t007-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(Path);
     }
 

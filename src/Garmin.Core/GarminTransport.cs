@@ -59,7 +59,8 @@ internal sealed class GarminTransport
     internal Task<byte[]> GetBytesAsync(string path, CancellationToken cancellationToken = default)
     {
         return SendAuthorizedGetAsync(path, cancellationToken, async (response, deadlineToken) =>
-            await response.Content.ReadAsByteArrayAsync(deadlineToken));
+            await response.Content.ReadAsByteArrayAsync(deadlineToken)
+        );
     }
 
     /// <summary>
@@ -70,14 +71,16 @@ internal sealed class GarminTransport
     private async Task<TResult> SendAuthorizedGetAsync<TResult>(
         string path,
         CancellationToken cancellationToken,
-        Func<HttpResponseMessage, CancellationToken, Task<TResult>> consumeAsync)
+        Func<HttpResponseMessage, CancellationToken, Task<TResult>> consumeAsync
+    )
     {
         using var request = await CreateAuthorizedGetAsync(path, cancellationToken);
         using var deadline = CreateDeadlineSource(_httpClient, cancellationToken);
         using var response = await _httpClient.SendAsync(
             request,
             HttpCompletionOption.ResponseHeadersRead,
-            deadline.Token);
+            deadline.Token
+        );
         if (!response.IsSuccessStatusCode)
         {
             throw await MapErrorResponseAsync(response, HttpMethod.Get, path, deadline.Token);
@@ -99,7 +102,8 @@ internal sealed class GarminTransport
     /// <summary>Creates a per-request deadline linked from HttpClient.Timeout and the caller token.</summary>
     internal static CancellationTokenSource CreateDeadlineSource(
         HttpClient httpClient,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         CancellationTokenSource deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         if (httpClient.Timeout > TimeSpan.Zero)
@@ -115,16 +119,18 @@ internal sealed class GarminTransport
         HttpResponseMessage response,
         HttpMethod method,
         string path,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         string? body = await TryReadBodyAsync(response, cancellationToken);
         string message = $"{method.Method} {path} returned HTTP {(int)response.StatusCode}";
         if (!string.IsNullOrWhiteSpace(body))
         {
             string trimmedBody = body.Trim();
-            message += trimmedBody.Length <= MaxErrorBodyInMessage
-                ? $": {trimmedBody}"
-                : $": {trimmedBody[..MaxErrorBodyInMessage]}...[truncated]";
+            message +=
+                trimmedBody.Length <= MaxErrorBodyInMessage
+                    ? $": {trimmedBody}"
+                    : $": {trimmedBody[..MaxErrorBodyInMessage]}...[truncated]";
         }
 
         (string? ErrorCode, string? RequestId) errorFields = ExtractErrorFields(body);
@@ -133,12 +139,14 @@ internal sealed class GarminTransport
             (int)response.StatusCode,
             errorCode: errorFields.ErrorCode,
             requestId: errorFields.RequestId,
-            retryAfter: GetRetryAfter(response));
+            retryAfter: GetRetryAfter(response)
+        );
     }
 
     private static async Task<string?> TryReadBodyAsync(
         HttpResponseMessage response,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         if (response.Content is null)
         {
@@ -158,12 +166,13 @@ internal sealed class GarminTransport
     /// <summary>Body-read failures that must not mask the underlying non-success response.</summary>
     private static bool IsBodyReadFailure(Exception exception)
     {
-        return exception is HttpRequestException
-            or InvalidOperationException
-            or ObjectDisposedException
-            or IOException
-            or InvalidDataException // derives from SystemException, not IOException (e.g. gzip decompression failure)
-            or OperationCanceledException;
+        return exception
+            is HttpRequestException
+                or InvalidOperationException
+                or ObjectDisposedException
+                or IOException
+                or InvalidDataException // derives from SystemException, not IOException (e.g. gzip decompression failure)
+                or OperationCanceledException;
     }
 
     private static TimeSpan? GetRetryAfter(HttpResponseMessage response)
@@ -216,8 +225,10 @@ internal sealed class GarminTransport
         {
             try
             {
-                if (string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
-                    && property.Value.ValueKind == JsonValueKind.String)
+                if (
+                    string.Equals(property.Name, propertyName, StringComparison.OrdinalIgnoreCase)
+                    && property.Value.ValueKind == JsonValueKind.String
+                )
                 {
                     return property.Value.GetString();
                 }

@@ -12,7 +12,6 @@ namespace Garmin.Tests.Cli;
 /// </summary>
 public sealed class PrivateFilesTests
 {
-
     [Theory]
     [InlineData(Architecture.Arm64, true)]
     [InlineData(Architecture.X64, false)]
@@ -70,18 +69,32 @@ public sealed class PrivateFilesTests
             FileInfo file = new(temp.Combine(name));
             FileSecurity security = new();
             security.SetAccessRuleProtection(true, false);
-            security.AddAccessRule(new FileSystemAccessRule(identity.User!, FileSystemRights.Modify, AccessControlType.Allow));
-            using (file.Create(FileMode.CreateNew, FileSystemRights.Modify, FileShare.None, 4096, FileOptions.None, security))
-            {
-            }
+            security.AddAccessRule(
+                new FileSystemAccessRule(identity.User!, FileSystemRights.Modify, AccessControlType.Allow)
+            );
+            using (
+                file.Create(
+                    FileMode.CreateNew,
+                    FileSystemRights.Modify,
+                    FileShare.None,
+                    4096,
+                    FileOptions.None,
+                    security
+                )
+            ) { }
 
             const AccessControlSections access = AccessControlSections.Access;
             string original = file.GetAccessControl(access).GetSecurityDescriptorSddlForm(access);
             OpenStateFile();
             Assert.Equal(original, file.GetAccessControl(access).GetSecurityDescriptorSddlForm(access));
 
-            security.AddAccessRule(new FileSystemAccessRule(
-                new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.Read, AccessControlType.Allow));
+            security.AddAccessRule(
+                new FileSystemAccessRule(
+                    new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                    FileSystemRights.Read,
+                    AccessControlType.Allow
+                )
+            );
             file.SetAccessControl(security);
             OpenStateFile();
             FileSecurity tightened = file.GetAccessControl(access);
@@ -118,7 +131,8 @@ public sealed class PrivateFilesTests
         {
             Assert.Equal(
                 UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
-                File.GetUnixFileMode(path));
+                File.GetUnixFileMode(path)
+            );
         }
     }
 
@@ -227,7 +241,10 @@ public sealed class PrivateFilesTests
         using TempDirectory temp = new();
         string path = temp.Combine("key.bin");
         File.WriteAllBytes(path, new byte[32]);
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        File.SetUnixFileMode(
+            path,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead
+        );
 
         Assert.Throws<KeySecurityException>(() => UnixKeySecurity.ValidateKeyFile(path));
     }
@@ -330,8 +347,16 @@ public sealed class PrivateFilesTests
         using TempDirectory temp = new();
         string path = temp.Combine("dir");
         Directory.CreateDirectory(path);
-        File.SetUnixFileMode(path, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        File.SetUnixFileMode(
+            path,
+            UnixFileMode.UserRead
+                | UnixFileMode.UserWrite
+                | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead
+                | UnixFileMode.OtherExecute
+        );
 
         Assert.Throws<KeySecurityException>(() => UnixKeySecurity.ValidatePrivateDirectory(path));
     }

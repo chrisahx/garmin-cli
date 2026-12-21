@@ -42,10 +42,7 @@ internal sealed class AuthHarness : IDisposable
     {
         Store = new LocalStore(Temp.Combine("data"));
         FileTokenKey = new FileTokenKey(Store.DatabasePath, Temp.Combine("config"));
-        TokenKeys = new TokenKeys(
-            FileTokenKey,
-            () => Env.Read(TokenKeys.EnvironmentKeyVariable),
-            () => NativeStore);
+        TokenKeys = new TokenKeys(FileTokenKey, () => Env.Read(TokenKeys.EnvironmentKeyVariable), () => NativeStore);
         HttpClient = Handler.CreateClient();
         Auth = new LocalAuth(
             Store,
@@ -54,7 +51,8 @@ internal sealed class AuthHarness : IDisposable
             Env.AsFunc(),
             Clock,
             allowInteractivePrompt,
-            readSecret ?? (_ => throw new InvalidOperationException("No prompt was expected in this test.")));
+            readSecret ?? (_ => throw new InvalidOperationException("No prompt was expected in this test."))
+        );
     }
 
     /// <summary>This store's native key entry name (D020 store-scoped).</summary>
@@ -65,8 +63,8 @@ internal sealed class AuthHarness : IDisposable
     /// fake env/clock/native store, fake HTTP handler and a capturing stdout. Noninteractive by
     /// default; the prompt seam throws unless a test supplies one.
     /// </summary>
-    public CliApplication CreateApp(bool interactive = false, Func<string, string>? readSecret = null)
-        => new(
+    public CliApplication CreateApp(bool interactive = false, Func<string, string>? readSecret = null) =>
+        new(
             Store.DataDirectory,
             HttpClient,
             Env.AsFunc(),
@@ -75,7 +73,8 @@ internal sealed class AuthHarness : IDisposable
             readSecret ?? (_ => throw new InvalidOperationException("No prompt was expected in this test.")),
             nativeTokenStore: NativeStore,
             configDirectory: Temp.Combine("config"),
-            output: Output);
+            output: Output
+        );
 
     public async Task InitializeAsync() => await Store.OpenAsync();
 
@@ -105,7 +104,12 @@ internal sealed class AuthHarness : IDisposable
     }
 
     /// <summary>Persists an encrypted credentials row directly (seed for token-lifecycle tests).</summary>
-    public void SeedCredentials(string apiKey, string? cachedToken, DateTimeOffset? cachedExpiresAt, KeyProvider provider)
+    public void SeedCredentials(
+        string apiKey,
+        string? cachedToken,
+        DateTimeOffset? cachedExpiresAt,
+        KeyProvider provider
+    )
     {
         byte[] key = SeedKey(provider);
         try
@@ -118,8 +122,10 @@ internal sealed class AuthHarness : IDisposable
                         ApiKey = apiKey,
                         CachedAccessToken = cachedToken,
                         CachedTokenExpiresAt = cachedExpiresAt,
-                    }),
-                provider);
+                    }
+                ),
+                provider
+            );
         }
         finally
         {

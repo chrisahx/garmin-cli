@@ -139,8 +139,9 @@ public class ActivityTests
         var client = new GarminClient(httpClient, new MockTokenProvider("test-token"));
 
         GarminApiException detail = await Assert.ThrowsAsync<GarminApiException>(() => client.GetActivityAsync(1));
-        GarminApiException download = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.DownloadActivityFileAsync(1));
+        GarminApiException download = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.DownloadActivityFileAsync(1)
+        );
 
         Assert.Equal((int)status, detail.StatusCode);
         Assert.Equal((int)status, download.StatusCode);
@@ -167,9 +168,17 @@ public class ActivityTests
 
         SummarizedActivity activity = Assert.Single(await client.SearchActivitiesAsync(filter));
 
-        AssertRequest(handler, "/activitylist-service/activities/search/activities",
-            "search=marathon", "activityType=running", "startDate=2026-01-01", "endDate=2026-01-07",
-            "limit=10", "start=0", "excludeChildren=true");
+        AssertRequest(
+            handler,
+            "/activitylist-service/activities/search/activities",
+            "search=marathon",
+            "activityType=running",
+            "startDate=2026-01-01",
+            "endDate=2026-01-07",
+            "limit=10",
+            "start=0",
+            "excludeChildren=true"
+        );
         Assert.Equal(5000000000L, activity.ActivityId);
         Assert.Equal("running", activity.ActivityType?.TypeKey);
         Assert.NotNull(activity.Comments);
@@ -211,8 +220,13 @@ public class ActivityTests
 
         await client.SearchActivitiesAsync(filter);
 
-        AssertRequest(handler, "/activitylist-service/activities/search/activities",
-            "excludedActivitySubType=treadmill", "excludedActivitySubType=indoor_cycling", "requiredField=distance");
+        AssertRequest(
+            handler,
+            "/activitylist-service/activities/search/activities",
+            "excludedActivitySubType=treadmill",
+            "excludedActivitySubType=indoor_cycling",
+            "requiredField=distance"
+        );
     }
 
     // T005-TC12: cover remaining parameters, invariant decimals, false, 64-bit bounds and escaping.
@@ -264,13 +278,35 @@ public class ActivityTests
             CultureInfo.CurrentCulture = original;
         }
 
-        AssertRequest(handler, "/activitylist-service/activities/search/activities",
-            "favorite=-1", "sortOrder=asc", "sortBy=distance", "search=A%20%26%20B%2B%23",
-            "activitySubType=trail_running", "eventType=race", "minDistance=1", "maxDistance=5000000000",
-            "minDuration=3", "maxDuration=4", "minElevation=5", "maxElevation=6",
-            "upperLatitude=48.5", "rightLongitude=1.25", "lowerLatitude=47.75", "leftLongitude=-1.5",
-            "lowerMaxDepth=7", "upperMaxDepth=8", "decoDive=false", "minElapsedDuration=9", "maxElapsedDuration=10",
-            "minBottomTime=11", "maxBottomTime=12", "minAvgPower=13",
-            "requiredField=distance", "requiredField=duration");
+        AssertRequest(
+            handler,
+            "/activitylist-service/activities/search/activities",
+            "favorite=-1",
+            "sortOrder=asc",
+            "sortBy=distance",
+            "search=A%20%26%20B%2B%23",
+            "activitySubType=trail_running",
+            "eventType=race",
+            "minDistance=1",
+            "maxDistance=5000000000",
+            "minDuration=3",
+            "maxDuration=4",
+            "minElevation=5",
+            "maxElevation=6",
+            "upperLatitude=48.5",
+            "rightLongitude=1.25",
+            "lowerLatitude=47.75",
+            "leftLongitude=-1.5",
+            "lowerMaxDepth=7",
+            "upperMaxDepth=8",
+            "decoDive=false",
+            "minElapsedDuration=9",
+            "maxElapsedDuration=10",
+            "minBottomTime=11",
+            "maxBottomTime=12",
+            "minAvgPower=13",
+            "requiredField=distance",
+            "requiredField=duration"
+        );
     }
 }

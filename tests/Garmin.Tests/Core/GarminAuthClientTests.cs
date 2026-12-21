@@ -39,8 +39,9 @@ public class GarminAuthClientTests
         using var httpClient = handler.CreateClient();
         var authClient = new GarminAuthClient(httpClient);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => authClient.ExchangeApiKeyAsync("bad"));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            authClient.ExchangeApiKeyAsync("bad")
+        );
 
         Assert.Equal(401, exception.StatusCode);
         Assert.Contains("401", exception.Message);
@@ -100,7 +101,8 @@ public class GarminAuthClientTests
         string payloadSegment = jwt.Split('.')[1];
         Assert.True(
             payloadSegment.Contains('+') || payloadSegment.Contains('/'),
-            "Fixture must exercise standard-Base64-only characters.");
+            "Fixture must exercise standard-Base64-only characters."
+        );
 
         using var handler = new FakeHttpMessageHandler();
         handler.EnqueueText(jwt);
@@ -150,13 +152,16 @@ public class GarminAuthClientTests
     {
         using var handler = new FakeHttpMessageHandler();
 #pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
-        handler.EnqueueResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new FailingContent() });
+        handler.EnqueueResponse(
+            new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new FailingContent() }
+        );
 #pragma warning restore CA2000
         using var httpClient = handler.CreateClient();
         var authClient = new GarminAuthClient(httpClient);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => authClient.ExchangeApiKeyAsync("k"));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            authClient.ExchangeApiKeyAsync("k")
+        );
 
         Assert.Equal(401, exception.StatusCode);
         Assert.Contains("401", exception.Message);
@@ -171,8 +176,9 @@ public class GarminAuthClientTests
         using var httpClient = handler.CreateClient();
         var authClient = new GarminAuthClient(httpClient);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => authClient.ExchangeApiKeyAsync("secret-api-key"));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            authClient.ExchangeApiKeyAsync("secret-api-key")
+        );
 
         Assert.Contains("POST", exception.Message);
         Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
@@ -242,8 +248,9 @@ public class GarminAuthClientTests
         using var httpClient = handler.CreateClient();
         var authClient = new GarminAuthClient(httpClient);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => authClient.ExchangeApiKeyAsync("k"));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            authClient.ExchangeApiKeyAsync("k")
+        );
 
         Assert.Equal(200, exception.StatusCode);
         Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
@@ -269,8 +276,9 @@ public class GarminAuthClientTests
         using var httpClient = handler.CreateClient();
         var authClient = new GarminAuthClient(httpClient);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => authClient.ExchangeApiKeyAsync("k"));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            authClient.ExchangeApiKeyAsync("k")
+        );
 
         Assert.Equal(200, exception.StatusCode);
         Assert.Contains("/personalapitoken-service/personal-api/personal-api-key/token", exception.Message);
@@ -283,18 +291,16 @@ public class GarminAuthClientTests
     {
         using var handler = new FakeHttpMessageHandler();
 #pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
-        var response = new HttpResponseMessage(HttpStatusCode.Unauthorized)
-        {
-            Content = new FailingGZipContent(),
-        };
+        var response = new HttpResponseMessage(HttpStatusCode.Unauthorized) { Content = new FailingGZipContent() };
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
         handler.EnqueueResponse(response);
 #pragma warning restore CA2000
         using var httpClient = handler.CreateClient();
         var authClient = new GarminAuthClient(httpClient);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => authClient.ExchangeApiKeyAsync("k"));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            authClient.ExchangeApiKeyAsync("k")
+        );
 
         Assert.Equal(401, exception.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
@@ -309,10 +315,7 @@ public class GarminAuthClientTests
 
     private static string CreateJwtWithRawPayloadBytes(byte[] payloadBytes)
     {
-        string encoded = Convert.ToBase64String(payloadBytes)
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+        string encoded = Convert.ToBase64String(payloadBytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
         return $"header.{encoded}.signature";
     }
 
@@ -324,9 +327,6 @@ public class GarminAuthClientTests
     private static string EncodeSegment(object value)
     {
         string json = JsonSerializer.Serialize(value);
-        return Convert.ToBase64String(Encoding.UTF8.GetBytes(json))
-            .TrimEnd('=')
-            .Replace('+', '-')
-            .Replace('/', '_');
+        return Convert.ToBase64String(Encoding.UTF8.GetBytes(json)).TrimEnd('=').Replace('+', '-').Replace('/', '_');
     }
 }

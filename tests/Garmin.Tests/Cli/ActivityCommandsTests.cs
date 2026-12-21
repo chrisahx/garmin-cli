@@ -133,23 +133,30 @@ public sealed class ActivityCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("activity-search.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            [
-                "--json", "activities", "list",
-                "--type", "running",
-                "--start-date", "2026-01-01",
-                "--end-date", "2026-01-07",
-                "--limit", "5",
-            ]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "activities",
+            "list",
+            "--type",
+            "running",
+            "--start-date",
+            "2026-01-01",
+            "--end-date",
+            "2026-01-07",
+            "--limit",
+            "5",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
         Assert.Equal(HttpMethod.Get, request.Method);
         Assert.Equal("/activitylist-service/activities/search/activities", request.Uri!.AbsolutePath);
         Assert.Equal(
-            new[] { "activityType=running", "startDate=2026-01-01", "endDate=2026-01-07", "limit=5" }
-                .Order(StringComparer.Ordinal),
-            QueryParameters(request).Order(StringComparer.Ordinal));
+            new[] { "activityType=running", "startDate=2026-01-01", "endDate=2026-01-07", "limit=5" }.Order(
+                StringComparer.Ordinal
+            ),
+            QueryParameters(request).Order(StringComparer.Ordinal)
+        );
         using JsonDocument document = JsonDocument.Parse(harness.Output.ToString());
         JsonElement data = document.RootElement.GetProperty("data");
         Assert.Equal(5000000000, data[0].GetProperty("activityId").GetInt64());
@@ -164,14 +171,18 @@ public sealed class ActivityCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("activity-search.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            [
-                "activities", "list",
-                "--type", "running",
-                "--start-date", "2026-01-01",
-                "--end-date", "2026-01-07",
-                "--limit", "5",
-            ]);
+        int exitCode = await app.RunAsync([
+            "activities",
+            "list",
+            "--type",
+            "running",
+            "--start-date",
+            "2026-01-01",
+            "--end-date",
+            "2026-01-07",
+            "--limit",
+            "5",
+        ]);
 
         Assert.Equal(0, exitCode);
         string stdout = harness.Output.ToString();
@@ -290,7 +301,10 @@ public sealed class ActivityCommandsTests
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
-        Assert.Equal("/wellnessactivity-service/activity/summary/range/2026-01-01/2026-01-07", request.Uri!.AbsolutePath);
+        Assert.Equal(
+            "/wellnessactivity-service/activity/summary/range/2026-01-01/2026-01-07",
+            request.Uri!.AbsolutePath
+        );
         using JsonDocument document = JsonDocument.Parse(harness.Output.ToString());
         JsonElement data = document.RootElement.GetProperty("data");
         Assert.Equal("Walk", data[0].GetProperty("activityName").GetString());
@@ -450,8 +464,15 @@ public sealed class ActivityCommandsTests
         string outputPath = harness.Temp.Combine("out.zip");
         await File.WriteAllTextAsync(outputPath, "old content");
 
-        int exitCode = await app.RunAsync(
-            ["--json", "activities", "download", "999", "--output", outputPath, "--force"]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "activities",
+            "download",
+            "999",
+            "--output",
+            outputPath,
+            "--force",
+        ]);
 
         Assert.Equal(0, exitCode);
         Assert.Equal(payload, await File.ReadAllBytesAsync(outputPath));

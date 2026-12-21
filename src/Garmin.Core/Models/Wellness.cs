@@ -1067,8 +1067,6 @@ file static class WellnessRows
             return Array.Empty<IReadOnlyList<JsonElement>>();
         }
 
-        return rows.Any(row => row is null)
-            ? rows.Select(row => row ?? Array.Empty<JsonElement>()).ToArray()
-            : rows;
+        return rows.Any(row => row is null) ? rows.Select(row => row ?? Array.Empty<JsonElement>()).ToArray() : rows;
     }
 }

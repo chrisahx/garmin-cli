@@ -123,7 +123,8 @@ public sealed class AuthCommandTests
                 "key-1",
                 "cached-token",
                 harness.Clock.UtcNow + TimeSpan.FromHours(2),
-                KeyProvider.Native);
+                KeyProvider.Native
+            );
             CliApplication app = harness.CreateApp();
 
             Assert.Equal(0, await app.RunAsync(["--json", "auth", "status"]));
@@ -275,7 +276,8 @@ public sealed class AuthCommandTests
                 "key-1",
                 "cached-token",
                 harness.Clock.UtcNow + TimeSpan.FromHours(2),
-                KeyProvider.Native);
+                KeyProvider.Native
+            );
             CliApplication app = harness.CreateApp();
 
             int exitCode = await app.RunAsync(["--json", "auth", "status"]);
@@ -320,7 +322,8 @@ public sealed class AuthCommandTests
             "key-1",
             "cached-token",
             harness.Clock.UtcNow + TimeSpan.FromHours(2),
-            KeyProvider.Native);
+            KeyProvider.Native
+        );
         CliApplication app = harness.CreateApp();
 
         int exitCode = await app.RunAsync(["auth", "status"]);

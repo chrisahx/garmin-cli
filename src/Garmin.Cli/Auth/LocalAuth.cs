@@ -32,7 +32,8 @@ internal sealed class LocalAuth : IGarminTokenProvider
         Func<string, string?> readEnvironment,
         TimeProvider timeProvider,
         bool allowInteractivePrompt,
-        Func<string, string> readSecret)
+        Func<string, string> readSecret
+    )
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(tokenKeys);
@@ -67,8 +68,7 @@ internal sealed class LocalAuth : IGarminTokenProvider
         await _store.OpenAsync(cancellationToken);
         await using StateLock _ = await _store.LockAsync(cancellationToken);
 
-        CredentialRow? credentials = _store.GetCredentials()
-            ?? throw new LoginRequiredException();
+        CredentialRow? credentials = _store.GetCredentials() ?? throw new LoginRequiredException();
 
         KeyProvider provider = (KeyProvider)credentials.KeyProvider;
         byte[] key = _tokenKeys.Load(provider);
@@ -79,9 +79,11 @@ internal sealed class LocalAuth : IGarminTokenProvider
 
             // Reuse the cached bearer only while it stays valid beyond the 1-hour window (D003,
             // mirroring the official client's caching semantics).
-            if (record.CachedAccessToken is { } cachedToken
+            if (
+                record.CachedAccessToken is { } cachedToken
                 && record.CachedTokenExpiresAt is { } expiresAt
-                && expiresAt - _timeProvider.GetUtcNow() > CachedTokenReuseWindow)
+                && expiresAt - _timeProvider.GetUtcNow() > CachedTokenReuseWindow
+            )
             {
                 return cachedToken;
             }
@@ -111,7 +113,8 @@ internal sealed class LocalAuth : IGarminTokenProvider
         {
             throw new InvalidArgumentsException(
                 $"{AccessTokenVariable} is set; unset it to log in with stored credentials "
-                + "(mixing stateless and stored mode is not supported).");
+                    + "(mixing stateless and stored mode is not supported)."
+            );
         }
 
         await _store.OpenAsync(cancellationToken);
@@ -121,7 +124,8 @@ internal sealed class LocalAuth : IGarminTokenProvider
         if (_store.GetPendingKeyCleanup() != null)
         {
             throw new InvalidOperationException(
-                "A key cleanup from a previous logout is pending; run `garmin auth logout` to finish it before logging in again.");
+                "A key cleanup from a previous logout is pending; run `garmin auth logout` to finish it before logging in again."
+            );
         }
 
         // Resolve the encryption key BEFORE the network (D011): existing logins keep their
@@ -165,9 +169,10 @@ internal sealed class LocalAuth : IGarminTokenProvider
             {
                 throw new GarminApiException(
                     $"The Garmin API rejected the personal API key (HTTP {(int)exception.StatusCode}). "
-                    + "Verify the key at https://connect.garmin.com/app/settings/personalApiToken, "
-                    + "then run `garmin auth login` again.",
-                    exception.StatusCode);
+                        + "Verify the key at https://connect.garmin.com/app/settings/personalApiToken, "
+                        + "then run `garmin auth login` again.",
+                    exception.StatusCode
+                );
             }
 
             // The fresh record never carries stale cached-token fields (AC1); the API key is the
@@ -187,8 +192,10 @@ internal sealed class LocalAuth : IGarminTokenProvider
                     new CliWarning(
                         CliWarning.FileKeyStorage,
                         "The native credential store was unavailable; the encryption key was saved to a "
-                        + "permission-protected file. Anyone who obtains both the key file and the data "
-                        + "directory can decrypt the stored credentials."));
+                            + "permission-protected file. Anyone who obtains both the key file and the data "
+                            + "directory can decrypt the stored credentials."
+                    )
+                );
             }
 
             return new AuthLoginResult(provider, token.ExpiresAt, warnings);
@@ -222,14 +229,24 @@ internal sealed class LocalAuth : IGarminTokenProvider
             KeyCleanupRow? pendingCleanup = _store.GetPendingKeyCleanup();
             if (pendingCleanup == null)
             {
-                return new AuthLogoutResult(WasSignedIn: false, PendingKeyCleanup: false, KeyCleanupCompleted: false, []);
+                return new AuthLogoutResult(
+                    WasSignedIn: false,
+                    PendingKeyCleanup: false,
+                    KeyCleanupCompleted: false,
+                    []
+                );
             }
 
             try
             {
                 _tokenKeys.Delete((KeyProvider)pendingCleanup.KeyProvider);
                 _store.ClearKeyCleanup();
-                return new AuthLogoutResult(WasSignedIn: false, PendingKeyCleanup: false, KeyCleanupCompleted: true, []);
+                return new AuthLogoutResult(
+                    WasSignedIn: false,
+                    PendingKeyCleanup: false,
+                    KeyCleanupCompleted: true,
+                    []
+                );
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -238,7 +255,8 @@ internal sealed class LocalAuth : IGarminTokenProvider
                     WasSignedIn: false,
                     PendingKeyCleanup: true,
                     KeyCleanupCompleted: false,
-                    [KeyCleanupPendingWarning(exception)]);
+                    [KeyCleanupPendingWarning(exception)]
+                );
             }
         }
 
@@ -267,7 +285,8 @@ internal sealed class LocalAuth : IGarminTokenProvider
                 WasSignedIn: true,
                 PendingKeyCleanup: true,
                 KeyCleanupCompleted: false,
-                [KeyCleanupPendingWarning(exception)]);
+                [KeyCleanupPendingWarning(exception)]
+            );
         }
     }
 
@@ -315,7 +334,9 @@ internal sealed class LocalAuth : IGarminTokenProvider
             warnings.Add(
                 new CliWarning(
                     CliWarning.CredentialsUnreadable,
-                    $"The stored credentials record could not be read ({exception.Message})."));
+                    $"The stored credentials record could not be read ({exception.Message})."
+                )
+            );
         }
 
         return new AuthStatusResult(AuthStates.Local, provider, cachedExpiresAt, warnings);
@@ -338,16 +359,15 @@ internal sealed class LocalAuth : IGarminTokenProvider
         {
             throw new InvalidArgumentsException(
                 $"No Garmin personal API key available: set {ApiKeyVariable} or run "
-                + "`garmin auth login` in an interactive terminal.",
-                CliErrorCodes.MissingApiKey);
+                    + "`garmin auth login` in an interactive terminal.",
+                CliErrorCodes.MissingApiKey
+            );
         }
 
         string entered = _readSecret("Garmin personal API key: ");
         if (string.IsNullOrWhiteSpace(entered))
         {
-            throw new InvalidArgumentsException(
-                "No Garmin personal API key entered.",
-                CliErrorCodes.MissingApiKey);
+            throw new InvalidArgumentsException("No Garmin personal API key entered.", CliErrorCodes.MissingApiKey);
         }
 
         return entered.Trim();
@@ -358,10 +378,12 @@ internal sealed class LocalAuth : IGarminTokenProvider
     /// login stays blocked and the guidance names the retry — which a later <c>garmin auth
     /// logout</c> now actually performs.
     /// </summary>
-    private static CliWarning KeyCleanupPendingWarning(Exception exception) => new(
-        CliWarning.KeyCleanupPending,
-        $"The encryption key could not be deleted ({exception.Message}); "
-        + "run `garmin auth logout` again to finish the cleanup.");
+    private static CliWarning KeyCleanupPendingWarning(Exception exception) =>
+        new(
+            CliWarning.KeyCleanupPending,
+            $"The encryption key could not be deleted ({exception.Message}); "
+                + "run `garmin auth logout` again to finish the cleanup."
+        );
 }
 
 /// <summary>The outcome of a successful <c>garmin auth login</c>.</summary>
@@ -371,7 +393,8 @@ internal sealed class LocalAuth : IGarminTokenProvider
 internal sealed record AuthLoginResult(
     KeyProvider KeyProvider,
     DateTimeOffset TokenExpiresAt,
-    IReadOnlyList<CliWarning> Warnings);
+    IReadOnlyList<CliWarning> Warnings
+);
 
 /// <summary>The outcome of <c>garmin auth logout</c>.</summary>
 /// <param name="WasSignedIn">
@@ -391,7 +414,8 @@ internal sealed record AuthLogoutResult(
     bool WasSignedIn,
     bool PendingKeyCleanup,
     bool KeyCleanupCompleted,
-    IReadOnlyList<CliWarning> Warnings);
+    IReadOnlyList<CliWarning> Warnings
+);
 
 /// <summary>The outcome of <c>garmin auth status</c>; never calls the API (AC3).</summary>
 /// <param name="State">One of <c>environment</c>, <c>signed_out</c>, <c>local</c> (D003: no refresh states).</param>
@@ -402,7 +426,8 @@ internal sealed record AuthStatusResult(
     string State,
     KeyProvider? KeyProvider,
     DateTimeOffset? CachedTokenExpiresAt,
-    IReadOnlyList<CliWarning> Warnings);
+    IReadOnlyList<CliWarning> Warnings
+);
 
 /// <summary>The <c>state</c> values reported by <c>garmin auth status</c> (AC3, D003).</summary>
 internal static class AuthStates

@@ -49,8 +49,9 @@ public class GarminClientTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(429, exception.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
@@ -68,8 +69,9 @@ public class GarminClientTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(403, exception.StatusCode);
         Assert.Null(exception.RetryAfter);
@@ -88,8 +90,9 @@ public class GarminClientTests
         using var cancellationTokenSource = new CancellationTokenSource();
         await cancellationTokenSource.CancelAsync();
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath, cancellationTokenSource.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath, cancellationTokenSource.Token)
+        );
     }
 
     // T001-TC12 (added): the raw-content helper returns non-JSON payload bytes with bearer auth.
@@ -120,8 +123,9 @@ public class GarminClientTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(400, exception.StatusCode);
         Assert.Equal("bad_request", exception.ErrorCode);
@@ -135,18 +139,16 @@ public class GarminClientTests
         var tokenProvider = new MockTokenProvider("tok-1");
         using var handler = new FakeHttpMessageHandler();
 #pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
-        var response = new HttpResponseMessage((HttpStatusCode)429)
-        {
-            Content = new FailingContent(),
-        };
+        var response = new HttpResponseMessage((HttpStatusCode)429) { Content = new FailingContent() };
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
         handler.EnqueueResponse(response);
 #pragma warning restore CA2000
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(429, exception.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
@@ -164,8 +166,9 @@ public class GarminClientTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(400, exception.StatusCode);
         Assert.Null(exception.ErrorCode);
@@ -190,8 +193,9 @@ public class GarminClientTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(429, exception.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
@@ -237,18 +241,16 @@ public class GarminClientTests
         var tokenProvider = new MockTokenProvider("tok-1");
         using var handler = new FakeHttpMessageHandler();
 #pragma warning disable CA2000 // Queued responses are handed to HttpClient, which disposes them.
-        var response = new HttpResponseMessage((HttpStatusCode)429)
-        {
-            Content = new FailingGZipContent(),
-        };
+        var response = new HttpResponseMessage((HttpStatusCode)429) { Content = new FailingGZipContent() };
         response.Headers.RetryAfter = new RetryConditionHeaderValue(TimeSpan.FromSeconds(30));
         handler.EnqueueResponse(response);
 #pragma warning restore CA2000
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(429, exception.StatusCode);
         Assert.Equal(TimeSpan.FromSeconds(30), exception.RetryAfter);
@@ -264,14 +266,14 @@ public class GarminClientTests
         var tokenProvider = new MockTokenProvider("tok-1");
         using var handler = new FakeHttpMessageHandler();
         string padding = new string('x', 2000);
-        string largeBody =
-            $$"""{"errorCode":"bad_request","requestId":"req-9","detail":"{{padding}}"}""";
+        string largeBody = $$"""{"errorCode":"bad_request","requestId":"req-9","detail":"{{padding}}"}""";
         handler.EnqueueJson(largeBody, HttpStatusCode.BadRequest);
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, tokenProvider);
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.Transport.GetAsync<List<string>>(ProbePath));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.Transport.GetAsync<List<string>>(ProbePath)
+        );
 
         Assert.Equal(400, exception.StatusCode);
         Assert.Equal("bad_request", exception.ErrorCode);

@@ -10,9 +10,7 @@ namespace Garmin.Cli.Storage;
 internal sealed class LocalDatabase : DbContext
 {
     public LocalDatabase(DbContextOptions<LocalDatabase> options)
-        : base(options)
-    {
-    }
+        : base(options) { }
 
     public DbSet<CredentialRow> Credentials => Set<CredentialRow>();
 

@@ -44,7 +44,8 @@ internal sealed class CliApplication
         Func<string, string> readSecret,
         INativeTokenStore? nativeTokenStore = null,
         string? configDirectory = null,
-        TextWriter? output = null)
+        TextWriter? output = null
+    )
     {
         ArgumentException.ThrowIfNullOrEmpty(dataDirectory);
         ArgumentNullException.ThrowIfNull(httpClient);
@@ -81,15 +82,18 @@ internal sealed class CliApplication
             using ServiceRegistrar registrar = new();
 
             GarminAuthClient authClient = new(_httpClient);
-            FileTokenKey fileTokenKey = _configDirectory != null
-                ? new FileTokenKey(store.DatabasePath, _configDirectory)
-                : new FileTokenKey(store.DatabasePath);
-            TokenKeys tokenKeys = _nativeTokenStore != null
-                ? new TokenKeys(
-                    fileTokenKey,
-                    () => _readEnvironment(TokenKeys.EnvironmentKeyVariable),
-                    () => _nativeTokenStore)
-                : new TokenKeys(fileTokenKey);
+            FileTokenKey fileTokenKey =
+                _configDirectory != null
+                    ? new FileTokenKey(store.DatabasePath, _configDirectory)
+                    : new FileTokenKey(store.DatabasePath);
+            TokenKeys tokenKeys =
+                _nativeTokenStore != null
+                    ? new TokenKeys(
+                        fileTokenKey,
+                        () => _readEnvironment(TokenKeys.EnvironmentKeyVariable),
+                        () => _nativeTokenStore
+                    )
+                    : new TokenKeys(fileTokenKey);
             LocalAuth localAuth = new(
                 store,
                 tokenKeys,
@@ -97,7 +101,8 @@ internal sealed class CliApplication
                 _readEnvironment,
                 _timeProvider,
                 allowInteractivePrompt: _isInteractive && !isJson,
-                _readSecret);
+                _readSecret
+            );
 
             registrar.Services.AddSingleton(_httpClient);
             registrar.Services.AddSingleton(_readEnvironment);
@@ -183,8 +188,7 @@ internal sealed class CliApplication
         public void RegisterInstance(Type service, object implementation) =>
             _services.AddSingleton(service, implementation);
 
-        public void RegisterLazy(Type service, Func<object> factory) =>
-            _services.AddSingleton(service, _ => factory());
+        public void RegisterLazy(Type service, Func<object> factory) => _services.AddSingleton(service, _ => factory());
 
         public ITypeResolver Build()
         {
@@ -219,14 +223,15 @@ internal sealed class CliApplication
                 return service;
             }
 
-            if (serviceType is { IsClass: true, IsAbstract: false }
-                && serviceType.GetConstructor(Type.EmptyTypes) != null)
+            if (
+                serviceType is { IsClass: true, IsAbstract: false }
+                && serviceType.GetConstructor(Type.EmptyTypes) != null
+            )
             {
                 return Activator.CreateInstance(serviceType);
             }
 
-            throw new InvalidOperationException(
-                $"The CLI service container has no registration for '{serviceType}'.");
+            throw new InvalidOperationException($"The CLI service container has no registration for '{serviceType}'.");
         }
     }
 }

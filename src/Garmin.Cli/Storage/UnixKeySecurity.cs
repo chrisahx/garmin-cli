@@ -13,12 +13,13 @@ internal static class UnixKeySecurity
 {
     // XNU stat.h:563-567 uses __DARWIN_INODE64. cdefs.h:757-771,885-890,927 expands it
     // to the unsuffixed symbol on arm64 and $INODE64 on x64 (including Rosetta processes).
-    internal static bool UsesDarwinArm64Abi(Architecture process) => process switch
-    {
-        Architecture.Arm64 => true,
-        Architecture.X64 => false,
-        _ => throw new PlatformNotSupportedException($"Unsupported Darwin ABI: {process}."),
-    };
+    internal static bool UsesDarwinArm64Abi(Architecture process) =>
+        process switch
+        {
+            Architecture.Arm64 => true,
+            Architecture.X64 => false,
+            _ => throw new PlatformNotSupportedException($"Unsupported Darwin ABI: {process}."),
+        };
 
     // st_mode type bits and the exact D011-required mode values (type bits + permission bits).
     private const ushort S_IFMT = 0xF000;
@@ -96,19 +97,22 @@ internal static class UnixKeySecurity
         if (stat.Mode != KeyFileMode)
         {
             throw new KeySecurityException(
-                $"{description} '{path}' has mode {Convert.ToString(stat.Mode, 8)}; expected 0600 (owner read/write only).");
+                $"{description} '{path}' has mode {Convert.ToString(stat.Mode, 8)}; expected 0600 (owner read/write only)."
+            );
         }
 
         if (stat.Uid != effectiveUid)
         {
             throw new KeySecurityException(
-                $"{description} '{path}' is owned by uid {stat.Uid}; expected effective uid {effectiveUid}.");
+                $"{description} '{path}' is owned by uid {stat.Uid}; expected effective uid {effectiveUid}."
+            );
         }
 
         if (stat.Nlink != 1)
         {
             throw new KeySecurityException(
-                $"{description} '{path}' has link count {stat.Nlink}; expected 1 (hard links are not allowed).");
+                $"{description} '{path}' has link count {stat.Nlink}; expected 1 (hard links are not allowed)."
+            );
         }
     }
 
@@ -132,13 +136,15 @@ internal static class UnixKeySecurity
         if (stat.Mode != PrivateDirectoryMode)
         {
             throw new KeySecurityException(
-                $"Directory '{path}' has mode {Convert.ToString(stat.Mode, 8)}; expected 0700 (owner-only).");
+                $"Directory '{path}' has mode {Convert.ToString(stat.Mode, 8)}; expected 0700 (owner-only)."
+            );
         }
 
         if (stat.Uid != effectiveUid)
         {
             throw new KeySecurityException(
-                $"Directory '{path}' is owned by uid {stat.Uid}; expected effective uid {effectiveUid}.");
+                $"Directory '{path}' is owned by uid {stat.Uid}; expected effective uid {effectiveUid}."
+            );
         }
     }
 
@@ -186,9 +192,7 @@ internal static class UnixKeySecurity
     {
         stat = default;
 
-        return OperatingSystem.IsLinux()
-            ? TryStatLinux(path, noFollow, out stat)
-            : TryStatMacOs(path, out stat);
+        return OperatingSystem.IsLinux() ? TryStatLinux(path, noFollow, out stat) : TryStatMacOs(path, out stat);
     }
 
     private static bool TryStatLinux(string path, bool noFollow, out FileStat stat)
@@ -266,8 +270,10 @@ internal static class UnixKeySecurity
         yield return root;
 
         string current = root;
-        foreach (string segment in fullPath[root.Length..]
-                     .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (
+            string segment in fullPath[root.Length..]
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+        )
         {
             current = Path.Combine(current, segment);
             yield return current;
@@ -323,7 +329,13 @@ internal static class UnixKeySecurity
     }
 
     [DllImport("libc", EntryPoint = "statx", SetLastError = true)]
-    private static extern int Statx(int dirfd, [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags, uint mask, ref StatxBuffer buffer);
+    private static extern int Statx(
+        int dirfd,
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int flags,
+        uint mask,
+        ref StatxBuffer buffer
+    );
 
     // macOS resolves lstat/fstat through libSystem explicitly ("libc" is the glibc/musl name).
     [DllImport("libSystem.dylib", EntryPoint = "lstat", SetLastError = true)]

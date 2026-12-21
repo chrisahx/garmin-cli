@@ -8,7 +8,8 @@ public partial class GarminClient
     public Task<IReadOnlyList<StepsDailyStat>> GetDailyStepsAsync(
         DateOnly startDate,
         DateOnly endDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = DailyStatsPath("steps", startDate, endDate);
         return _transport.GetAsync<IReadOnlyList<StepsDailyStat>>(path, cancellationToken);
@@ -18,7 +19,8 @@ public partial class GarminClient
     public Task<IReadOnlyList<MultiValueWellnessChartItem>> GetDailyStressAsync(
         DateOnly startDate,
         DateOnly endDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = DailyStatsPath("stress", startDate, endDate);
         return _transport.GetAsync<IReadOnlyList<MultiValueWellnessChartItem>>(path, cancellationToken);
@@ -28,7 +30,8 @@ public partial class GarminClient
     public Task<IReadOnlyList<UserDailyHydration>> GetDailyHydrationAsync(
         DateOnly startDate,
         DateOnly endDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = DailyStatsPath("hydration", startDate, endDate);
         return _transport.GetAsync<IReadOnlyList<UserDailyHydration>>(path, cancellationToken);
@@ -37,13 +40,15 @@ public partial class GarminClient
     private static string DailyStatsPath(string metric, DateOnly startDate, DateOnly endDate)
     {
         return FormattableString.Invariant(
-            $"/usersummary-service/stats/{metric}/daily/{startDate:yyyy-MM-dd}/{endDate:yyyy-MM-dd}");
+            $"/usersummary-service/stats/{metric}/daily/{startDate:yyyy-MM-dd}/{endDate:yyyy-MM-dd}"
+        );
     }
 
     /// <summary>Gets the daily wellness summary, optionally for a specific calendar date.</summary>
     public Task<UserDailySummary> GetDailySummaryAsync(
         DateOnly? calendarDate = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = "/usersummary-service/usersummary/daily";
         if (calendarDate.HasValue)
@@ -58,7 +63,8 @@ public partial class GarminClient
     public Task<UserDailySummariesV2> GetDailySummariesV2Async(
         DateOnly? startDate = null,
         DateOnly? endDate = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = "/usersummary-service/v2/dailysummaries";
         if (startDate.HasValue)

@@ -27,7 +27,8 @@ try
         readEnvironment,
         TimeProvider.System,
         isInteractive,
-        ConsoleSecretReader.Read);
+        ConsoleSecretReader.Read
+    );
     return await application.RunAsync(args, cancellation.Token);
 }
 #pragma warning disable CA1031 // The D013 contract maps EVERY escaping exception to an exit code; a narrow catch here would crash the CLI with a stack trace instead.
@@ -39,7 +40,8 @@ catch (Exception exception)
     // stdout always carries exactly one contract object.
     CommandOutput output = new(
         args.Any(argument => string.Equals(argument, "--json", StringComparison.Ordinal)),
-        Console.Out);
+        Console.Out
+    );
     return output.WriteFailure(exception);
 }
 
@@ -60,7 +62,8 @@ static string ResolveDataDirectory(Func<string, string?> readEnvironment)
         applicationData = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
             ".local",
-            "share");
+            "share"
+        );
     }
 
     return Path.Combine(applicationData, "garmin-cli");
@@ -84,18 +87,10 @@ static HttpClient CreateHttpClient(Func<string, string?> readEnvironment)
     // transfer, hence the scoped suppression (same convention as CliApplication's CA1031 pragma).
 #pragma warning disable CA2000 // The HttpClient owns the handler on the success path (disposed with the caller's using); the catch owns it on the failure path.
     Uri baseAddress = new(baseUrl);
-    SocketsHttpHandler handler = new()
-    {
-        AllowAutoRedirect = false,
-        UseCookies = false,
-    };
+    SocketsHttpHandler handler = new() { AllowAutoRedirect = false, UseCookies = false };
     try
     {
-        return new HttpClient(handler)
-        {
-            Timeout = TimeSpan.FromSeconds(15),
-            BaseAddress = baseAddress,
-        };
+        return new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(15), BaseAddress = baseAddress };
     }
     catch
     {

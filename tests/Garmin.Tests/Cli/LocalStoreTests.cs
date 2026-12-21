@@ -123,8 +123,7 @@ public sealed class LocalStoreTests
         using CancellationTokenSource cancellationTokenSource = new(50);
         using LocalStore store = new(temp.Path);
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => store.LockAsync(cancellationTokenSource.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => store.LockAsync(cancellationTokenSource.Token));
     }
 
     [Fact]
@@ -190,9 +189,7 @@ public sealed class LocalStoreTests
         await store.OpenAsync();
 
         // F6 regression: garmin.db holds encrypted secrets; it must be 0600 from creation.
-        Assert.Equal(
-            UnixFileMode.UserRead | UnixFileMode.UserWrite,
-            File.GetUnixFileMode(store.DatabasePath));
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.DatabasePath));
     }
 
     [Fact]
@@ -209,9 +206,7 @@ public sealed class LocalStoreTests
 
         await using (StateLock _ = await store.LockAsync())
         {
-            Assert.Equal(
-                UnixFileMode.UserRead | UnixFileMode.UserWrite,
-                File.GetUnixFileMode(store.LockFilePath));
+            Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.LockFilePath));
         }
     }
 
@@ -323,7 +318,8 @@ public sealed class LocalStoreTests
         TokenKeys keys = new(
             new FileTokenKey(store.DatabasePath, temp.Combine("config")),
             static () => null,
-            () => native);
+            () => native
+        );
 
         store.BeginLogout();
         Assert.Null(store.GetCredentials());

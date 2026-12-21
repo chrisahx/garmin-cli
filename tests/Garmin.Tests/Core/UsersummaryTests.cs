@@ -52,8 +52,9 @@ public class UsersummaryTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, new MockTokenProvider("test-token"));
 
-        GarminApiException error = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.GetDailyStepsAsync(Start, End));
+        GarminApiException error = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.GetDailyStepsAsync(Start, End)
+        );
 
         Assert.Equal((int)status, error.StatusCode);
         Assert.Single(handler.Requests);
@@ -144,7 +145,8 @@ public class UsersummaryTests
     public async Task GetDailySummariesV2Async_OnlySendsSuppliedDatesAndReadsNestedData(
         bool includeStart,
         bool includeEnd,
-        string query)
+        string query
+    )
     {
         using var handler = new FakeHttpMessageHandler();
         handler.EnqueueJson(await ReadFixtureAsync("summary-v2"));
@@ -153,7 +155,8 @@ public class UsersummaryTests
 
         UserDailySummariesV2 result = await client.GetDailySummariesV2Async(
             includeStart ? Start : null,
-            includeEnd ? End : null);
+            includeEnd ? End : null
+        );
 
         AssertRequest(handler, "/usersummary-service/v2/dailysummaries" + query);
         Assert.NotNull(result.Data);

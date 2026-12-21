@@ -12,7 +12,8 @@ internal static class TestJwt
     internal static string Create(DateTimeOffset expiresAt)
     {
         string payload = $$"""{"sub":"user-1","exp":{{expiresAt.ToUnixTimeSeconds()}}}""";
-        string encoded = Convert.ToBase64String(Encoding.UTF8.GetBytes(payload))
+        string encoded = Convert
+            .ToBase64String(Encoding.UTF8.GetBytes(payload))
             .TrimEnd('=')
             .Replace('+', '-')
             .Replace('/', '_');

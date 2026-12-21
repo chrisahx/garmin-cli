@@ -84,7 +84,11 @@ public sealed class CommandOutputTests
 
     [Theory]
     [MemberData(nameof(FailureCases))]
-    public void WriteFailure_MapsExceptionToDocumentedExitCodeAndCode(Exception exception, int expectedExitCode, string expectedCode)
+    public void WriteFailure_MapsExceptionToDocumentedExitCodeAndCode(
+        Exception exception,
+        int expectedExitCode,
+        string expectedCode
+    )
     {
         StringWriter writer = new();
         CommandOutput output = new(isJson: true, writer);

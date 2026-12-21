@@ -7,18 +7,13 @@ namespace Garmin.Cli.Auth;
 internal sealed class LoginRequiredException : Exception
 {
     /// <summary>The guidance text shared by every login-required failure.</summary>
-    internal const string GuidanceMessage =
-        "Not signed in. Run `garmin auth login` or set GARMIN_ACCESS_TOKEN.";
+    internal const string GuidanceMessage = "Not signed in. Run `garmin auth login` or set GARMIN_ACCESS_TOKEN.";
 
     /// <summary>Creates a new instance with the standard guidance message.</summary>
     public LoginRequiredException()
-        : base(GuidanceMessage)
-    {
-    }
+        : base(GuidanceMessage) { }
 
     /// <summary>Creates a new instance with a custom message.</summary>
     public LoginRequiredException(string message)
-        : base(message)
-    {
-    }
+        : base(message) { }
 }

@@ -28,9 +28,7 @@ internal sealed class FileTokenKey
     private readonly string _storeId;
 
     public FileTokenKey(string databasePath)
-        : this(databasePath, ResolveConfigRoot())
-    {
-    }
+        : this(databasePath, ResolveConfigRoot()) { }
 
     internal FileTokenKey(string databasePath, string configRoot)
     {
@@ -41,7 +39,8 @@ internal sealed class FileTokenKey
             PrivateFiles.AbsolutePath(configRoot),
             AppDirectoryName,
             KeysDirectoryName,
-            _storeId + KeyFileExtension);
+            _storeId + KeyFileExtension
+        );
     }
 
     /// <summary>Absolute path of the key file for this database.</summary>
@@ -136,7 +135,8 @@ internal sealed class FileTokenKey
         }
 
         throw new PlatformNotSupportedException(
-            $"File-backed keys are not supported on {RuntimeInformation.OSDescription}.");
+            $"File-backed keys are not supported on {RuntimeInformation.OSDescription}."
+        );
     }
 
     private static string ResolveLinuxConfigRoot()
@@ -148,9 +148,7 @@ internal sealed class FileTokenKey
             return xdgConfigHome;
         }
 
-        return Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),
-            ".config");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config");
     }
 
     private void EnsureKeysDirectory()
@@ -179,7 +177,8 @@ internal sealed class FileTokenKey
         else
         {
             throw new PlatformNotSupportedException(
-                $"File-backed keys are not supported on {RuntimeInformation.OSDescription}.");
+                $"File-backed keys are not supported on {RuntimeInformation.OSDescription}."
+            );
         }
     }
 
@@ -211,7 +210,8 @@ internal sealed class FileTokenKey
             CryptographicOperations.ZeroMemory(key);
             throw new InvalidDataException(
                 $"Key file '{_keyFilePath}' is truncated; expected {KeySizeInBytes} bytes.",
-                exception);
+                exception
+            );
         }
         catch
         {
@@ -266,9 +266,7 @@ internal sealed class FileTokenKey
             // may itself be a link, so re-enter this resolution with a depth guard.
             string targetPath = Path.IsPathRooted(target) ? target : Path.Combine(resolved, target);
             string remainder = string.Join(Path.DirectorySeparatorChar.ToString(), segments[(index + 1)..]);
-            return ResolveSymlinkedComponents(
-                Path.GetFullPath(Path.Combine(targetPath, remainder)),
-                depth + 1);
+            return ResolveSymlinkedComponents(Path.GetFullPath(Path.Combine(targetPath, remainder)), depth + 1);
         }
 
         return Path.GetFullPath(resolved);

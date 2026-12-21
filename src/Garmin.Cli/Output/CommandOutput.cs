@@ -111,7 +111,11 @@ internal sealed class CommandOutput
         {
             OperationCanceledException => (1, CliErrorCodes.Cancelled, "The operation was cancelled."),
             Auth.LoginRequiredException => (3, CliErrorCodes.AuthRequired, error.Message),
-            InvalidArgumentsException invalid => (2, invalid.ErrorCode ?? CliErrorCodes.InvalidArgument, invalid.Message),
+            InvalidArgumentsException invalid => (
+                2,
+                invalid.ErrorCode ?? CliErrorCodes.InvalidArgument,
+                invalid.Message
+            ),
             Auth.InvalidEncryptionKeyException => (2, CliErrorCodes.InvalidEncryptionKey, error.Message),
             GarminApiException api when api.StatusCode is 401 or 403 => (3, CliErrorCodes.AuthFailed, api.Message),
             GarminApiException api => (1, CliErrorCodes.ApiError, api.Message),
@@ -126,7 +130,8 @@ internal sealed class CommandOutput
         if (!IsJson)
         {
             throw new InvalidOperationException(
-                $"{methodName} is only valid in --json mode; human-mode commands render lines and fields.");
+                $"{methodName} is only valid in --json mode; human-mode commands render lines and fields."
+            );
         }
     }
 
@@ -135,7 +140,8 @@ internal sealed class CommandOutput
         if (IsJson)
         {
             throw new InvalidOperationException(
-                $"{methodName} is human-mode rendering and must not run in --json mode (stdout carries only the JSON contract).");
+                $"{methodName} is human-mode rendering and must not run in --json mode (stdout carries only the JSON contract)."
+            );
         }
     }
 

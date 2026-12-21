@@ -46,14 +46,14 @@ internal sealed class TokenKeys
         : this(
             fileTokenKey,
             () => Environment.GetEnvironmentVariable(EnvironmentKeyVariable),
-            static () => new LatchkeyNativeTokenStore(NativeServiceName))
-    {
-    }
+            static () => new LatchkeyNativeTokenStore(NativeServiceName)
+        ) { }
 
     internal TokenKeys(
         FileTokenKey fileTokenKey,
         Func<string?> readEnvironmentVariable,
-        Func<INativeTokenStore> createNativeStore)
+        Func<INativeTokenStore> createNativeStore
+    )
     {
         _fileTokenKey = fileTokenKey;
         _readEnvironmentVariable = readEnvironmentVariable;
@@ -70,7 +70,8 @@ internal sealed class TokenKeys
             return new KeySelection(
                 ParseExternalKey(environmentValue),
                 KeyProvider.External,
-                UsedKeyFileFallback: false);
+                UsedKeyFileFallback: false
+            );
         }
 
         // 2. Existing file key (e.g. from an interrupted first login): reuse, never clobber.
@@ -147,7 +148,8 @@ internal sealed class TokenKeys
             {
                 string? environmentValue = _readEnvironmentVariable()
                     ?? throw new InvalidEncryptionKeyException(
-                        $"{EnvironmentKeyVariable} is not set; the recorded External key is unavailable.");
+                        $"{EnvironmentKeyVariable} is not set; the recorded External key is unavailable."
+                    );
                 return ParseExternalKey(environmentValue);
             }
 
@@ -158,14 +160,16 @@ internal sealed class TokenKeys
                 INativeTokenStore nativeStore = _createNativeStore();
                 byte[]? key = nativeStore.GetBytes(NativeEntryName)
                     ?? throw new InvalidOperationException(
-                        $"The native token store has no '{NativeEntryName}' entry; run garmin auth login again.");
+                        $"The native token store has no '{NativeEntryName}' entry; run garmin auth login again."
+                    );
                 return key;
             }
 
             case KeyProvider.File:
                 return _fileTokenKey.TryLoad()
                     ?? throw new InvalidOperationException(
-                        $"No file token key exists at '{_fileTokenKey.KeyFilePath}'; run garmin auth login again.");
+                        $"No file token key exists at '{_fileTokenKey.KeyFilePath}'; run garmin auth login again."
+                    );
 
             default:
                 throw new ArgumentOutOfRangeException(nameof(provider), provider, "Unknown key provider.");
@@ -203,7 +207,8 @@ internal sealed class TokenKeys
         catch (FormatException)
         {
             throw new InvalidEncryptionKeyException(
-                $"{EnvironmentKeyVariable} is not valid base64; expected a base64-encoded 32-byte key.");
+                $"{EnvironmentKeyVariable} is not valid base64; expected a base64-encoded 32-byte key."
+            );
         }
 
         if (key.Length != KeySizeInBytes)
@@ -211,7 +216,8 @@ internal sealed class TokenKeys
             int actualLength = key.Length;
             CryptographicOperations.ZeroMemory(key); // F8: a rejected key buffer must not linger.
             throw new InvalidEncryptionKeyException(
-                $"{EnvironmentKeyVariable} must decode to {KeySizeInBytes} bytes; got {actualLength}.");
+                $"{EnvironmentKeyVariable} must decode to {KeySizeInBytes} bytes; got {actualLength}."
+            );
         }
 
         return key; // Success: ownership of the decoded key transfers to the caller.

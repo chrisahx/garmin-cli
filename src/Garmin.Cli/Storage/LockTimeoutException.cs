@@ -7,7 +7,5 @@ namespace Garmin.Cli.Storage;
 internal sealed class LockTimeoutException : Exception
 {
     public LockTimeoutException(string message)
-        : base(message)
-    {
-    }
+        : base(message) { }
 }

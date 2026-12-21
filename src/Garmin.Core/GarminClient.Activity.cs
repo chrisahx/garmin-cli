@@ -15,7 +15,8 @@ public partial class GarminClient
     /// <summary>Gets workouts associated with the activity.</summary>
     public Task<IReadOnlyList<ActivityWorkout>> GetActivityWorkoutsAsync(
         long activityId,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant($"/activity-service/activity/{activityId}/workouts");
         return _transport.GetAsync<IReadOnlyList<ActivityWorkout>>(path, cancellationToken);
@@ -25,10 +26,12 @@ public partial class GarminClient
     public Task<IReadOnlyList<WellnessActivitySummary>> GetWellnessActivitySummaryAsync(
         DateOnly fromDate,
         DateOnly untilDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant(
-            $"/wellnessactivity-service/activity/summary/range/{fromDate:yyyy-MM-dd}/{untilDate:yyyy-MM-dd}");
+            $"/wellnessactivity-service/activity/summary/range/{fromDate:yyyy-MM-dd}/{untilDate:yyyy-MM-dd}"
+        );
         return _transport.GetAsync<IReadOnlyList<WellnessActivitySummary>>(path, cancellationToken);
     }
 
@@ -49,7 +52,8 @@ public partial class GarminClient
     /// <summary>Searches activities using only the supplied filter values.</summary>
     public Task<IReadOnlyList<SummarizedActivity>> SearchActivitiesAsync(
         ActivitySearchFilter filter,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         ArgumentNullException.ThrowIfNull(filter);
         string path = "/activitylist-service/activities/search/activities" + ActivitySearchQuery(filter);
