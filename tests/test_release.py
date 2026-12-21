@@ -82,12 +82,32 @@ def archive_members(archive):
         return {member.name for member in bundle.getmembers()}, notices
 
 
-def write_fake_garmin(root, version="9.9.9", state="signed_out", data_exit=3):
+def write_fake_garmin(root, version="9.9.9", state="signed_out", data_exit=3,
+                      refuse_symlinked_data_dir=False):
     """Write a fake `garmin` executable emulating the release contract (offline fixture).
 
     The fixture also enforces the RD07 isolation contract: it refuses to run when
-    any GARMIN_* variable other than the intentional GARMIN_DATA_DIR leaks in.
+    any GARMIN_* variable other than the intentional GARMIN_DATA_DIR leaks in. With
+    ``refuse_symlinked_data_dir`` it additionally mirrors the CLI's link rejection
+    (UnixKeySecurity.RejectAncestorLinks): it refuses any GARMIN_DATA_DIR that carries
+    a symlinked path component, the exact macOS /var -> /private/var failure mode.
     """
+    symlink_guard = ""
+    if refuse_symlinked_data_dir:
+        symlink_guard = """
+# Mirror UnixKeySecurity.RejectAncestorLinks: refuse any symlinked path component
+# (macOS /var is a symlink to /private/var). Lstat-walk every ancestor of
+# GARMIN_DATA_DIR; a symlinked component is the failure the smoke() temp-dir
+# resolution must eliminate.
+_component = os.environ['GARMIN_DATA_DIR']
+while True:
+    if os.path.islink(_component):
+        sys.exit('refusing symlinked path component: ' + _component)
+    _parent = os.path.dirname(_component)
+    if _parent == _component:
+        break
+    _component = _parent
+"""
     fixture = root / "garmin"
     fixture.write_text(f"""\
 #!/usr/bin/env python3
@@ -96,7 +116,7 @@ import json, os, sys
 version = {version!r}
 state = {state!r}
 data_exit = {data_exit!r}
-
+{symlink_guard}
 leaked = [key for key in os.environ if key.startswith("GARMIN_") and key != "GARMIN_DATA_DIR"]
 if leaked:
     sys.exit("isolation leak: " + ",".join(sorted(leaked)))
@@ -267,6 +287,30 @@ class SmokeTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as caught:
                     release.smoke(fixture, "1.2.3")
                 self.assertIn(expected, str(caught.exception).lower())
+
+    def test_smoke_resolves_symlinked_temp_dir(self):
+        # T008 (AC1): smoke() must resolve the isolated temp dir to its canonical,
+        # symlink-free path before using it as the base of the env, so GARMIN_DATA_DIR
+        # never carries a symlinked component. On macOS $TMPDIR is under /var, a symlink
+        # to /private/var, which UnixKeySecurity.RejectAncestorLinks refuses — the real
+        # CLI would reject the data dir and the probe would fail. The fixture mirrors
+        # that check and this test points tempfile at a symlinked directory: an
+        # unresolved temp dir is refused, so only the resolved path passes. No real
+        # executable is involved (offline fixture, RD07).
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            real = root / "real"
+            real.mkdir()
+            link = root / "link"
+            link.symlink_to(real, target_is_directory=True)
+            fixture = write_fake_garmin(root, version="1.2.3",
+                                        refuse_symlinked_data_dir=True)
+            original = tempfile.tempdir
+            tempfile.tempdir = str(link)
+            try:
+                release.smoke(fixture, "1.2.3")
+            finally:
+                tempfile.tempdir = original
 
 
 class CommandLineTests(unittest.TestCase):

@@ -146,7 +146,11 @@ def smoke(executable, version):
     """
     executable = executable.resolve()
     with tempfile.TemporaryDirectory() as directory:
-        home = Path(directory)
+        # Resolve to the canonical, symlink-free path before using it as the base of the
+        # isolated environment: on macOS $TMPDIR is under /var, a symlink to /private/var,
+        # which the CLI's UnixKeySecurity.RejectAncestorLinks correctly refuses. Resolving
+        # here keeps the probe credential-free and network-free (RD07) while satisfying it.
+        home = Path(directory).resolve()
         env = {k: v for k, v in os.environ.items() if not k.startswith(("GARMIN_", "DOTNET_"))}
         env.update(HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(home / "local"),
                    APPDATA=str(home / "roaming"), XDG_DATA_HOME=str(home / "data"),
