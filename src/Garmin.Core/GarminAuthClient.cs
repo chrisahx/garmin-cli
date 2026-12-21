@@ -25,7 +25,8 @@ public sealed class GarminAuthClient
     /// <summary>Strict UTF-8 decoder that throws on invalid byte sequences instead of replacing them.</summary>
     private static readonly UTF8Encoding StrictUtf8 = new(
         encoderShouldEmitUTF8Identifier: false,
-        throwOnInvalidBytes: true);
+        throwOnInvalidBytes: true
+    );
 
     private readonly HttpClient _httpClient;
 
@@ -54,7 +55,8 @@ public sealed class GarminAuthClient
         using var response = await _httpClient.SendAsync(
             request,
             HttpCompletionOption.ResponseHeadersRead,
-            deadline.Token);
+            deadline.Token
+        );
         if (!response.IsSuccessStatusCode)
         {
             throw await GarminTransport.MapErrorResponseAsync(response, HttpMethod.Post, TokenPath, deadline.Token);
@@ -174,7 +176,8 @@ public sealed class GarminAuthClient
     {
         return new GarminApiException(
             $"POST {TokenPath} returned HTTP {statusCode}: the token endpoint did not return a JWT with an exp claim.",
-            statusCode);
+            statusCode
+        );
     }
 
     /// <summary>Converts a base64url segment to standard base64 with padding.</summary>

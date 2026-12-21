@@ -8,7 +8,8 @@ public partial class GarminClient
     public Task<IReadOnlyList<DateWeightDTO>> GetWeightMeasurementsAsync(
         DateOnly startDate,
         DateOnly endDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant($"/weight-service/weight/all/{startDate:O}/{endDate:O}");
         return _transport.GetAsync<IReadOnlyList<DateWeightDTO>>(path, cancellationToken);
@@ -19,7 +20,8 @@ public partial class GarminClient
         DateOnly startDate,
         DateOnly endDate,
         bool? includeAll = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant($"/weight-service/weight/range/{startDate:O}/{endDate:O}");
         if (includeAll is bool include)
@@ -34,17 +36,20 @@ public partial class GarminClient
     public Task<UserGoalsRangeDTO> GetEffectiveWeightGoalsAsync(
         DateOnly startDate,
         DateOnly endDate,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = FormattableString.Invariant(
-            $"/goal-service/goal/user/effective/weightgoal/{startDate:O}/{endDate:O}");
+            $"/goal-service/goal/user/effective/weightgoal/{startDate:O}/{endDate:O}"
+        );
         return _transport.GetAsync<UserGoalsRangeDTO>(path, cancellationToken);
     }
 
     /// <summary>Gets the user's heart rate zones by sport.</summary>
     public Task<IReadOnlyList<HeartRateZonesDTO>> GetHeartRateZonesAsync(
         bool? generateDefaults = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
         string path = "/biometric-service/heartRateZones/v2";
         if (generateDefaults is bool generate)
@@ -60,10 +65,10 @@ public partial class GarminClient
         DateOnly startDate,
         DateOnly endDate,
         IReadOnlyList<string>? sport = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default
+    )
     {
-        string path = FormattableString.Invariant(
-            $"/metrics-service/metrics/maxmet/daily/{startDate:O}/{endDate:O}");
+        string path = FormattableString.Invariant($"/metrics-service/metrics/maxmet/daily/{startDate:O}/{endDate:O}");
         if (sport is { Count: > 0 })
         {
             path += "?sport=" + string.Join("&sport=", sport.Select(Uri.EscapeDataString));

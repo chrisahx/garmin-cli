@@ -18,7 +18,8 @@ public sealed class GarminApiException : Exception
         int statusCode,
         string? errorCode = null,
         string? requestId = null,
-        TimeSpan? retryAfter = null)
+        TimeSpan? retryAfter = null
+    )
         : base(message)
     {
         StatusCode = statusCode;

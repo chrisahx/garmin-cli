@@ -146,15 +146,20 @@ public sealed class HealthCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("usersummary-summary-v2.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            ["--json", "stats", "dailies", "--start-date", "2026-01-01", "--end-date", "2026-01-07"]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "stats",
+            "dailies",
+            "--start-date",
+            "2026-01-01",
+            "--end-date",
+            "2026-01-07",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
         Assert.Equal("/usersummary-service/v2/dailysummaries", request.Uri!.AbsolutePath);
-        Assert.Equal(
-            new[] { "startDate=2026-01-01", "endDate=2026-01-07" },
-            QueryParameters(request));
+        Assert.Equal(new[] { "startDate=2026-01-01", "endDate=2026-01-07" }, QueryParameters(request));
         using JsonDocument document = JsonDocument.Parse(harness.Output.ToString());
         JsonElement data = document.RootElement.GetProperty("data");
         Assert.Equal("2026-01-01", data.GetProperty("data")[0].GetProperty("calendarDate").GetString());
@@ -308,8 +313,7 @@ public sealed class HealthCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("bodymetrics-range.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            ["--json", "weight", "range", "2026-01-01", "2026-01-07", "--include-all"]);
+        int exitCode = await app.RunAsync(["--json", "weight", "range", "2026-01-01", "2026-01-07", "--include-all"]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
@@ -401,12 +405,16 @@ public sealed class HealthCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("bodymetrics-maxmet.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            [
-                "--json", "maxmet", "2026-01-01", "2026-01-07",
-                "--sport", "running",
-                "--sport", "cycling",
-            ]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "maxmet",
+            "2026-01-01",
+            "2026-01-07",
+            "--sport",
+            "running",
+            "--sport",
+            "cycling",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);

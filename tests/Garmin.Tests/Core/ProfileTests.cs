@@ -69,12 +69,14 @@ public class ProfileTests
             todayDate: new DateOnly(2026, 1, 5),
             reducedResponse: true,
             skipbm: false,
-            includeAnalysis: true);
+            includeAnalysis: true
+        );
 
         AssertGet(
             handler,
             "/periodichealth-service/menstrualcycle/dayview/2026-01-05"
-            + "?todayDate=2026-01-05&reducedResponse=true&skipbm=false&includeAnalysis=true");
+                + "?todayDate=2026-01-05&reducedResponse=true&skipbm=false&includeAnalysis=true"
+        );
     }
 
     // T006-TC01 (only-set query params: a single optional param appears alone, booleans lowercase)
@@ -168,8 +170,9 @@ public class ProfileTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, new MockTokenProvider("token"));
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.GetMenstrualCycleSummaryAsync(CalendarDate));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.GetMenstrualCycleSummaryAsync(CalendarDate)
+        );
 
         Assert.Equal(401, exception.StatusCode);
     }

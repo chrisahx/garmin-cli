@@ -13,7 +13,8 @@ public class CommonModelsTests
         await using Stream stream = File.OpenRead(path);
         CommonModelsFixture? fixture = await JsonSerializer.DeserializeAsync<CommonModelsFixture>(
             stream,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        );
 
         Assert.NotNull(fixture);
 
@@ -49,7 +50,8 @@ public class CommonModelsTests
 
         ConnectDate? value = JsonSerializer.Deserialize<ConnectDate>(
             json,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        );
 
         Assert.NotNull(value);
         Assert.Equal(new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero), value.Date);

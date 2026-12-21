@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Garmin.Cli.Auth;
 using Garmin.Cli.Commands;
@@ -12,8 +13,9 @@ namespace Garmin.Cli;
 /// <summary>
 /// Wires the CLI runtime (decisions D005/D012): builds the service graph, bridges Microsoft
 /// dependency injection into Spectre.Console.Cli, strips the global <c>--json</c> flag before
-/// Spectre sees the arguments, runs the command tree and maps every escaping exception to the
-/// documented exit-code contract (D013).
+/// Spectre sees the arguments, registers the assembly version for the global <c>--version</c>
+/// option (RD02), runs the command tree and maps every escaping exception to the documented
+/// exit-code contract (D013).
 /// </summary>
 /// <remarks>
 /// All host-dependent values (environment, clock, interactivity, prompts, HTTP, native store)
@@ -42,7 +44,8 @@ internal sealed class CliApplication
         Func<string, string> readSecret,
         INativeTokenStore? nativeTokenStore = null,
         string? configDirectory = null,
-        TextWriter? output = null)
+        TextWriter? output = null
+    )
     {
         ArgumentException.ThrowIfNullOrEmpty(dataDirectory);
         ArgumentNullException.ThrowIfNull(httpClient);
@@ -79,15 +82,18 @@ internal sealed class CliApplication
             using ServiceRegistrar registrar = new();
 
             GarminAuthClient authClient = new(_httpClient);
-            FileTokenKey fileTokenKey = _configDirectory != null
-                ? new FileTokenKey(store.DatabasePath, _configDirectory)
-                : new FileTokenKey(store.DatabasePath);
-            TokenKeys tokenKeys = _nativeTokenStore != null
-                ? new TokenKeys(
-                    fileTokenKey,
-                    () => _readEnvironment(TokenKeys.EnvironmentKeyVariable),
-                    () => _nativeTokenStore)
-                : new TokenKeys(fileTokenKey);
+            FileTokenKey fileTokenKey =
+                _configDirectory != null
+                    ? new FileTokenKey(store.DatabasePath, _configDirectory)
+                    : new FileTokenKey(store.DatabasePath);
+            TokenKeys tokenKeys =
+                _nativeTokenStore != null
+                    ? new TokenKeys(
+                        fileTokenKey,
+                        () => _readEnvironment(TokenKeys.EnvironmentKeyVariable),
+                        () => _nativeTokenStore
+                    )
+                    : new TokenKeys(fileTokenKey);
             LocalAuth localAuth = new(
                 store,
                 tokenKeys,
@@ -95,7 +101,8 @@ internal sealed class CliApplication
                 _readEnvironment,
                 _timeProvider,
                 allowInteractivePrompt: _isInteractive && !isJson,
-                _readSecret);
+                _readSecret
+            );
 
             registrar.Services.AddSingleton(_httpClient);
             registrar.Services.AddSingleton(_readEnvironment);
@@ -113,6 +120,9 @@ internal sealed class CliApplication
                 // Exception handling belongs to the D013 contract, not to Spectre's renderer.
                 config.Settings.PropagateExceptions = true;
                 config.Settings.ApplicationName = "garmin";
+
+                // Spectre answers the global --version option before any command executes (RD02).
+                config.SetApplicationVersion(ResolveApplicationVersion());
                 CommandTree.Register(config);
             });
 
@@ -124,6 +134,39 @@ internal sealed class CliApplication
         {
             return output.WriteFailure(exception);
         }
+    }
+
+    /// <summary>
+    /// The version the global <c>--version</c> option reports (RD02): the assembly's
+    /// <see cref="AssemblyInformationalVersionAttribute"/> with any <c>+sourceRevision</c> suffix
+    /// removed, so <c>dotnet publish -p:Version=X.Y.Z</c> yields an executable that prints
+    /// exactly X.Y.Z.
+    /// </summary>
+    internal static string ResolveApplicationVersion()
+    {
+        string? informationalVersion = typeof(CliApplication)
+            .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+        return VersionWithoutSourceRevision(informationalVersion);
+    }
+
+    /// <summary>
+    /// Strips the <c>+sourceRevision</c> suffix from an informational version. The SDK always
+    /// emits the attribute when <c>Version</c> is set, so a missing or empty value means a broken
+    /// build; it fails through the D013 contract (one clean error line, no stack trace) instead of
+    /// degrading to a version-less CLI, because the release pipeline validates <c>--version</c>.
+    /// </summary>
+    internal static string VersionWithoutSourceRevision(string? informationalVersion)
+    {
+        if (string.IsNullOrWhiteSpace(informationalVersion))
+        {
+            throw new InvalidOperationException(
+                "The garmin assembly has no informational version; rebuild with -p:Version=<version>."
+            );
+        }
+
+        int sourceRevisionSeparator = informationalVersion.IndexOf('+');
+        return sourceRevisionSeparator < 0 ? informationalVersion : informationalVersion[..sourceRevisionSeparator];
     }
 
     /// <summary>
@@ -145,8 +188,7 @@ internal sealed class CliApplication
         public void RegisterInstance(Type service, object implementation) =>
             _services.AddSingleton(service, implementation);
 
-        public void RegisterLazy(Type service, Func<object> factory) =>
-            _services.AddSingleton(service, _ => factory());
+        public void RegisterLazy(Type service, Func<object> factory) => _services.AddSingleton(service, _ => factory());
 
         public ITypeResolver Build()
         {
@@ -181,14 +223,15 @@ internal sealed class CliApplication
                 return service;
             }
 
-            if (serviceType is { IsClass: true, IsAbstract: false }
-                && serviceType.GetConstructor(Type.EmptyTypes) != null)
+            if (
+                serviceType is { IsClass: true, IsAbstract: false }
+                && serviceType.GetConstructor(Type.EmptyTypes) != null
+            )
             {
                 return Activator.CreateInstance(serviceType);
             }
 
-            throw new InvalidOperationException(
-                $"The CLI service container has no registration for '{serviceType}'.");
+            throw new InvalidOperationException($"The CLI service container has no registration for '{serviceType}'.");
         }
     }
 }

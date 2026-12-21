@@ -8,12 +8,8 @@ namespace Garmin.Cli.Storage;
 internal sealed class KeySecurityException : Exception
 {
     public KeySecurityException(string message)
-        : base(message)
-    {
-    }
+        : base(message) { }
 
     public KeySecurityException(string message, Exception innerException)
-        : base(message, innerException)
-    {
-    }
+        : base(message, innerException) { }
 }

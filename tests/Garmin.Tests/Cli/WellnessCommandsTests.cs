@@ -84,8 +84,15 @@ public sealed class WellnessCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("wellness-sleep-summaries.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            ["--json", "sleep", "summaries", "--start-date", "2026-01-01", "--end-date", "2026-01-07"]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "sleep",
+            "summaries",
+            "--start-date",
+            "2026-01-01",
+            "--end-date",
+            "2026-01-07",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
@@ -162,20 +169,21 @@ public sealed class WellnessCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("wellness-battery.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            [
-                "--json", "body-battery",
-                "--start-date", "2026-01-01",
-                "--end-date", "2026-01-07",
-                "--chunks", "3",
-            ]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "body-battery",
+            "--start-date",
+            "2026-01-01",
+            "--end-date",
+            "2026-01-07",
+            "--chunks",
+            "3",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
         Assert.Equal("/wellness-service/wellness/bodyBattery/reports/daily", request.Uri!.AbsolutePath);
-        Assert.Equal(
-            new[] { "startDate=2026-01-01", "endDate=2026-01-07", "chunks=3" },
-            QueryParameters(request));
+        Assert.Equal(new[] { "startDate=2026-01-01", "endDate=2026-01-07", "chunks=3" }, QueryParameters(request));
     }
 
     // T011-TC05 (body battery): a non-integer --chunks value is rejected client-side before any
@@ -297,18 +305,20 @@ public sealed class WellnessCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("wellness-food.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            [
-                "--json", "nutrition", "2026-01-05",
-                "--include-goals", "--include-media", "--meal-id", "42",
-            ]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "nutrition",
+            "2026-01-05",
+            "--include-goals",
+            "--include-media",
+            "--meal-id",
+            "42",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
         Assert.Equal("/nutrition-service/food/logs/2026-01-05", request.Uri!.AbsolutePath);
-        Assert.Equal(
-            new[] { "includeGoals=true", "includeMedia=true", "mealId=42" },
-            QueryParameters(request));
+        Assert.Equal(new[] { "includeGoals=true", "includeMedia=true", "mealId=42" }, QueryParameters(request));
     }
 
     // T011-TC05 (nutrition): a non-integer --meal-id value is rejected client-side before any
@@ -428,21 +438,25 @@ public sealed class WellnessCommandsTests
         harness.Handler.EnqueueJson(await ReadFixtureAsync("profile-dayview.json"));
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            [
-                "--json", "cycle", "dayview", "2026-01-05",
-                "--today-date", "2026-01-06",
-                "--reduced-response",
-                "--skip-bm",
-                "--include-analysis",
-            ]);
+        int exitCode = await app.RunAsync([
+            "--json",
+            "cycle",
+            "dayview",
+            "2026-01-05",
+            "--today-date",
+            "2026-01-06",
+            "--reduced-response",
+            "--skip-bm",
+            "--include-analysis",
+        ]);
 
         Assert.Equal(0, exitCode);
         CapturedRequest request = Assert.Single(harness.Handler.Requests);
         Assert.Equal("/periodichealth-service/menstrualcycle/dayview/2026-01-05", request.Uri!.AbsolutePath);
         Assert.Equal(
             new[] { "todayDate=2026-01-06", "reducedResponse=true", "skipbm=true", "includeAnalysis=true" },
-            QueryParameters(request));
+            QueryParameters(request)
+        );
     }
 
     // T011-TC05 (cycle dayview): an invalid ISO date argument is rejected client-side before any
@@ -471,8 +485,7 @@ public sealed class WellnessCommandsTests
         using AuthHarness harness = await CreateSignedInHarnessAsync();
         CliApplication app = harness.CreateApp();
 
-        int exitCode = await app.RunAsync(
-            ["--json", "cycle", "dayview", "2026-01-05", "--today-date", "bad-date"]);
+        int exitCode = await app.RunAsync(["--json", "cycle", "dayview", "2026-01-05", "--today-date", "bad-date"]);
 
         Assert.Equal(2, exitCode);
         Assert.Empty(harness.Handler.Requests);

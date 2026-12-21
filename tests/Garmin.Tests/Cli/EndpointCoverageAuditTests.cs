@@ -69,19 +69,39 @@ public sealed class EndpointCoverageAuditTests
         new("/biometric-service/heartRateZones/v2", "GetHeartRateZonesAsync", ["hr-zones"]),
         new("/download-service/files/activity/{activityId}", "DownloadActivityFileAsync", ["activities", "download"]),
         new("/fitnessage-service/fitnessage/v2/{calendarDate}", "GetFitNessageAsync", ["fitnessage"]),
-        new("/goal-service/goal/user/effective/weightgoal/{startDate}/{endDate}", "GetEffectiveWeightGoalsAsync", ["goals"]),
+        new(
+            "/goal-service/goal/user/effective/weightgoal/{startDate}/{endDate}",
+            "GetEffectiveWeightGoalsAsync",
+            ["goals"]
+        ),
         new("/hrv-service/hrv/daily/{fromDate}/{toDate}", "GetHrvDailyAsync", ["hrv", "range"]),
         new("/hrv-service/hrv/{calendarDate}", "GetHrvAsync", ["hrv", "day"]),
         new("/metrics-service/metrics/maxmet/daily/{startDate}/{endDate}", "GetMaxMetDailyAsync", ["maxmet"]),
         new("/nutrition-service/food/logs/{date}", "GetFoodLogsAsync", ["nutrition"]),
-        new("/periodichealth-service/menstrualcycle/dayview/{calendarDate}", "GetMenstrualCycleDayViewAsync", ["cycle", "dayview"]),
-        new("/periodichealth-service/menstrualcycle/summary/{calendarDate}", "GetMenstrualCycleSummaryAsync", ["cycle", "summary"]),
+        new(
+            "/periodichealth-service/menstrualcycle/dayview/{calendarDate}",
+            "GetMenstrualCycleDayViewAsync",
+            ["cycle", "dayview"]
+        ),
+        new(
+            "/periodichealth-service/menstrualcycle/summary/{calendarDate}",
+            "GetMenstrualCycleSummaryAsync",
+            ["cycle", "summary"]
+        ),
         new("/sleep-service/sleep/dailySleep", "GetDailySleepAsync", ["sleep", "day"]),
         new("/sleep-service/sleep/dailySleepSummariesByDate", "GetDailySleepSummariesAsync", ["sleep", "summaries"]),
         new("/userprofile-service/userprofile/settings", "GetUserProfileSettingsAsync", ["profile"]),
-        new("/usersummary-service/stats/hydration/daily/{startDate}/{endDate}", "GetDailyHydrationAsync", ["stats", "hydration"]),
+        new(
+            "/usersummary-service/stats/hydration/daily/{startDate}/{endDate}",
+            "GetDailyHydrationAsync",
+            ["stats", "hydration"]
+        ),
         new("/usersummary-service/stats/steps/daily/{startDate}/{endDate}", "GetDailyStepsAsync", ["stats", "steps"]),
-        new("/usersummary-service/stats/stress/daily/{startDate}/{endDate}", "GetDailyStressAsync", ["stats", "stress"]),
+        new(
+            "/usersummary-service/stats/stress/daily/{startDate}/{endDate}",
+            "GetDailyStressAsync",
+            ["stats", "stress"]
+        ),
         new("/usersummary-service/usersummary/daily", "GetDailySummaryAsync", ["stats", "daily"]),
         new("/usersummary-service/v2/dailysummaries", "GetDailySummariesV2Async", ["stats", "dailies"]),
         new("/weight-service/weight/all/{startDate}/{endDate}", "GetWeightMeasurementsAsync", ["weight", "all"]),
@@ -89,7 +109,11 @@ public sealed class EndpointCoverageAuditTests
         new("/wellness-service/wellness/bodyBattery/reports/daily", "GetBodyBatteryDailyReportAsync", ["body-battery"]),
         new("/wellness-service/wellness/daily/spo2acclimation/{calendarDate}", "GetSpo2AcclimationAsync", ["spo2"]),
         new("/wellness-service/wellness/dailyHeartRate", "GetDailyHeartRateAsync", ["heart-rate"]),
-        new("/wellnessactivity-service/activity/summary/range/{fromDate}/{untilDate}", "GetWellnessActivitySummaryAsync", ["activities", "summary"]),
+        new(
+            "/wellnessactivity-service/activity/summary/range/{fromDate}/{untilDate}",
+            "GetWellnessActivitySummaryAsync",
+            ["activities", "summary"]
+        ),
     ];
 
     [Fact]
@@ -99,17 +123,20 @@ public sealed class EndpointCoverageAuditTests
         //    none mapped that the spec does not document.
         Assert.Equal(
             CanonicalSpecPaths.Order(StringComparer.Ordinal),
-            EndpointMap.Select(mapping => mapping.SpecPath).Order(StringComparer.Ordinal));
+            EndpointMap.Select(mapping => mapping.SpecPath).Order(StringComparer.Ordinal)
+        );
 
         // 2. Every mapped Core method exists as a public instance method on GarminClient.
         foreach (EndpointMapping mapping in EndpointMap)
         {
             MethodInfo? method = typeof(GarminClient).GetMethod(
                 mapping.CoreMethod,
-                BindingFlags.Public | BindingFlags.Instance);
+                BindingFlags.Public | BindingFlags.Instance
+            );
             Assert.True(
                 method is not null,
-                $"'{mapping.SpecPath}' maps to missing GarminClient method '{mapping.CoreMethod}'.");
+                $"'{mapping.SpecPath}' maps to missing GarminClient method '{mapping.CoreMethod}'."
+            );
         }
 
         // 3. The public Core surface is exactly the mapped methods: no orphan client methods
@@ -121,7 +148,8 @@ public sealed class EndpointCoverageAuditTests
             .ToArray();
         Assert.Equal(
             EndpointMap.Select(mapping => mapping.CoreMethod).Order(StringComparer.Ordinal),
-            declaredCoreMethods);
+            declaredCoreMethods
+        );
 
         // 4. Every mapped CLI command is registered: its help renders with exit 0. An
         //    unregistered command path fails here (Spectre reports the unknown command).
@@ -133,7 +161,8 @@ public sealed class EndpointCoverageAuditTests
             int exitCode = await app.RunAsync(args);
             Assert.True(
                 exitCode == 0,
-                $"garmin {string.Join(' ', mapping.CliCommand)} is not a registered command (help exit {exitCode}).");
+                $"garmin {string.Join(' ', mapping.CliCommand)} is not a registered command (help exit {exitCode})."
+            );
         }
     }
 }

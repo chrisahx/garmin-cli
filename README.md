@@ -23,6 +23,43 @@ Design rationale and the full architecture live in [`project-architecture.md`](p
 - No Garmin API credentials are needed to build or test; API calls in tests and the
   smoke check are served by fakes, never the network.
 
+## Install
+
+The `garmin` CLI ships as a standalone executable for Linux and macOS. Install the
+latest stable release with:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/chrisahx/garmin-cli/main/install.sh -o install-garmin.sh && bash install-garmin.sh
+```
+
+The installer downloads the archive for your OS and architecture, verifies it
+against the release's `SHA256SUMS`, and installs the executable to
+`~/.local/bin/garmin`. No sudo is invoked and your shell profile is not modified.
+Rerun the same command to update to a newer release.
+
+Pass options to the downloaded script as needed (`bash install-garmin.sh --help`
+lists them):
+
+- `--version vMAJOR.MINOR.PATCH` — install a specific release instead of the latest
+  stable one.
+- `--install-dir PATH` — install into a different directory instead of `~/.local/bin`.
+
+Two environment variables are honored:
+
+| Variable | Effect |
+| --- | --- |
+| `GARMIN_INSTALL_DIR` | Install directory (default `~/.local/bin`) |
+| `GARMIN_REPOSITORY_URL` | Repository to download releases from (default `https://github.com/chrisahx/garmin-cli`) |
+
+If the install directory is not on your `PATH`, the installer prints a hint — add
+it to your `PATH`, then run `garmin --version` to confirm the installation.
+
+### Windows
+
+No installer and no .NET runtime are required: download the Windows `.zip` archive
+for your platform from the [releases page](https://github.com/chrisahx/garmin-cli/releases),
+extract it, and run `garmin.exe` (see [Releases](#releases) for the asset naming).
+
 ## Build and test
 
 Run from the repository root:
@@ -139,6 +176,31 @@ Exit codes:
 | `3` | Authentication or permission failure (including login required) |
 
 There is deliberately no exit code `4`: the API surface is read-only.
+
+## Releases
+
+Two tag namespaces drive the release automation:
+
+- **`vX.Y.Z`** — Garmin CLI GitHub Releases. A stable tag publishes a release marked
+  **latest**; a prerelease tag publishes a pre-release that never becomes latest.
+  Assets: six platform archives named `garmin-<version>-<os>-<arch>.tar.gz`
+  (Linux/macOS) and `garmin-<version>-<os>-<arch>.zip` (Windows) — `<version>` is
+  the release tag (e.g. `vX.Y.Z`), `<os>` is `linux`/`osx`, `<arch>` is
+  `x64`/`arm64` — plus a `SHA256SUMS` file. Each archive contains exactly the
+  executable, `LICENSE`, and `THIRD-PARTY-NOTICES.txt`.
+- **`core-vX.Y.Z`** — Garmin.Core NuGet package releases, also on GitHub: the
+  `Garmin.Core.<version>.nupkg` plus `SHA256SUMS`. Core releases are always
+  published as non-latest so they never change what the CLI installer downloads.
+  Garmin.Core is distributed through this repository's GitHub Releases only; it is
+  not published to NuGet.org.
+
+Each release carries a `SHA256SUMS` file listing the SHA-256 digest of every
+artifact. Checking a download against it confirms **integrity** — the file was not
+corrupted or altered in transit — but a checksum is not a signature: it does not
+prove who published the release.
+
+Continuous integration runs the test suite and formatting checks on every push and
+pull request.
 
 ## License
 

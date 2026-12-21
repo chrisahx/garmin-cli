@@ -11,7 +11,6 @@ namespace Garmin.Tests.Cli;
 /// <summary>Covers T007-TC07 (AC4/D011) and the added store-id canonicalization case: file-key creation, exclusivity and Unix hardening validation.</summary>
 public sealed class FileTokenKeyTests
 {
-
     [Fact]
     public void TryLoad_WindowsRejectsOtherPrincipalGrantedAccessOnlyToKeyFile()
     {
@@ -25,8 +24,13 @@ public sealed class FileTokenKeyTests
         Assert.Equal(key.CreateNew(), key.TryLoad());
         FileInfo file = new(key.KeyFilePath);
         FileSecurity security = file.GetAccessControl(AccessControlSections.Access);
-        security.AddAccessRule(new FileSystemAccessRule(
-            new SecurityIdentifier(WellKnownSidType.WorldSid, null), FileSystemRights.Read, AccessControlType.Allow));
+        security.AddAccessRule(
+            new FileSystemAccessRule(
+                new SecurityIdentifier(WellKnownSidType.WorldSid, null),
+                FileSystemRights.Read,
+                AccessControlType.Allow
+            )
+        );
         file.SetAccessControl(security);
 
         Assert.Throws<KeySecurityException>(() => key.TryLoad());
@@ -78,14 +82,12 @@ public sealed class FileTokenKeyTests
         string keysDirectory = Path.GetDirectoryName(key.KeyFilePath)!;
         Assert.Equal(
             UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute,
-            File.GetUnixFileMode(keysDirectory));
-        Assert.Equal(
-            UnixFileMode.UserRead | UnixFileMode.UserWrite,
-            File.GetUnixFileMode(key.KeyFilePath));
+            File.GetUnixFileMode(keysDirectory)
+        );
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(key.KeyFilePath));
 
         // The store-id equals the SHA-256 of the (canonicalized) database path, lowercase hex.
-        string expectedStoreId = Convert.ToHexStringLower(
-            SHA256.HashData(Encoding.UTF8.GetBytes(databasePath)));
+        string expectedStoreId = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(databasePath)));
         Assert.Equal(expectedStoreId + ".key", Path.GetFileName(key.KeyFilePath));
 
         // A second creation of the same store-id fails (exclusive creation).
@@ -134,8 +136,10 @@ public sealed class FileTokenKeyTests
         using TempDirectory temp = new();
         FileTokenKey key = new(temp.Combine("data", "garmin.db"), temp.Combine("config"));
         key.CreateNew();
-        File.SetUnixFileMode(key.KeyFilePath, UnixFileMode.UserRead | UnixFileMode.UserWrite
-            | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        File.SetUnixFileMode(
+            key.KeyFilePath,
+            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead
+        );
 
         Assert.Throws<KeySecurityException>(() => key.TryLoad());
     }
@@ -193,8 +197,16 @@ public sealed class FileTokenKeyTests
         key.CreateNew();
 
         string keysDirectory = Path.GetDirectoryName(key.KeyFilePath)!;
-        File.SetUnixFileMode(keysDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        File.SetUnixFileMode(
+            keysDirectory,
+            UnixFileMode.UserRead
+                | UnixFileMode.UserWrite
+                | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead
+                | UnixFileMode.GroupExecute
+                | UnixFileMode.OtherRead
+                | UnixFileMode.OtherExecute
+        );
 
         Assert.Throws<KeySecurityException>(() => key.TryLoad());
     }

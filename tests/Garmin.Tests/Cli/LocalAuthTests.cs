@@ -59,8 +59,9 @@ public sealed class LocalAuthTests
         harness.Env.Set(TokenKeys.EnvironmentKeyVariable, Convert.ToBase64String(new byte[16]));
         harness.Env.Set(LocalAuth.ApiKeyVariable, "key-1");
 
-        InvalidEncryptionKeyException exception = await Assert.ThrowsAsync<InvalidEncryptionKeyException>(
-            () => harness.Auth.LoginAsync());
+        InvalidEncryptionKeyException exception = await Assert.ThrowsAsync<InvalidEncryptionKeyException>(() =>
+            harness.Auth.LoginAsync()
+        );
 
         Assert.Contains("32 bytes", exception.Message);
         Assert.Contains("16", exception.Message);
@@ -77,8 +78,9 @@ public sealed class LocalAuthTests
         harness.Env.Set(LocalAuth.AccessTokenVariable, "tok-env");
         harness.Env.Set(LocalAuth.ApiKeyVariable, "key-1");
 
-        InvalidArgumentsException exception = await Assert.ThrowsAsync<InvalidArgumentsException>(
-            () => harness.Auth.LoginAsync());
+        InvalidArgumentsException exception = await Assert.ThrowsAsync<InvalidArgumentsException>(() =>
+            harness.Auth.LoginAsync()
+        );
 
         Assert.Contains("GARMIN_ACCESS_TOKEN", exception.Message);
         Assert.Empty(harness.Handler.Requests);
@@ -91,13 +93,11 @@ public sealed class LocalAuthTests
     public async Task LoginAsync_InteractivePrompt_UsesEnteredKey()
     {
         string? promptedFor = null;
-        using AuthHarness harness = new(
-            allowInteractivePrompt: true,
-            readSecret: prompt =>
-            {
-                promptedFor = prompt;
-                return "key-from-prompt";
-            });
+        using AuthHarness harness = new(allowInteractivePrompt: true, readSecret: prompt =>
+        {
+            promptedFor = prompt;
+            return "key-from-prompt";
+        });
         await harness.InitializeAsync();
         harness.Handler.EnqueueText(TestJwt.Create(harness.Clock.UtcNow + TimeSpan.FromHours(2)));
 
@@ -118,8 +118,9 @@ public sealed class LocalAuthTests
         using AuthHarness harness = new(); // Prompts disallowed; the prompt seam throws if called.
         await harness.InitializeAsync();
 
-        InvalidArgumentsException exception = await Assert.ThrowsAsync<InvalidArgumentsException>(
-            () => harness.Auth.LoginAsync());
+        InvalidArgumentsException exception = await Assert.ThrowsAsync<InvalidArgumentsException>(() =>
+            harness.Auth.LoginAsync()
+        );
 
         Assert.Equal("missing_api_key", exception.ErrorCode);
         Assert.Contains("GARMIN_PERSONAL_API_KEY", exception.Message);
@@ -150,11 +151,10 @@ public sealed class LocalAuthTests
         using AuthHarness harness = new();
         await harness.InitializeAsync();
 
-        LoginRequiredException exception = await Assert.ThrowsAsync<LoginRequiredException>(
-            async () =>
-            {
-                _ = await harness.Auth.GetAccessTokenAsync();
-            });
+        LoginRequiredException exception = await Assert.ThrowsAsync<LoginRequiredException>(async () =>
+        {
+            _ = await harness.Auth.GetAccessTokenAsync();
+        });
 
         Assert.Contains("garmin auth login", exception.Message);
         Assert.Contains("GARMIN_ACCESS_TOKEN", exception.Message);
@@ -171,7 +171,8 @@ public sealed class LocalAuthTests
             "key-1",
             "cached-token",
             harness.Clock.UtcNow + TimeSpan.FromHours(3),
-            KeyProvider.Native);
+            KeyProvider.Native
+        );
 
         string first = await harness.Auth.GetAccessTokenAsync();
         string second = await harness.Auth.GetAccessTokenAsync();
@@ -192,7 +193,8 @@ public sealed class LocalAuthTests
             "key-1",
             "cached-token",
             harness.Clock.UtcNow + TimeSpan.FromMinutes(10),
-            KeyProvider.Native);
+            KeyProvider.Native
+        );
         harness.Handler.EnqueueText(TestJwt.Create(harness.Clock.UtcNow + TimeSpan.FromHours(2)));
 
         string token = await harness.Auth.GetAccessTokenAsync();
@@ -257,8 +259,9 @@ public sealed class LocalAuthTests
 
         // A subsequent login is refused with actionable retry guidance.
         harness.Env.Set(LocalAuth.ApiKeyVariable, "key-1");
-        InvalidOperationException loginException = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.Auth.LoginAsync());
+        InvalidOperationException loginException = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.Auth.LoginAsync()
+        );
         Assert.Contains("logout", loginException.Message);
         Assert.Empty(harness.Handler.Requests); // Refused before any network access.
     }
@@ -357,8 +360,12 @@ public sealed class LocalAuthTests
         string keysDirectory = Path.GetDirectoryName(harness.FileTokenKey.KeyFilePath)!;
         File.SetUnixFileMode(
             keysDirectory,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
-            | UnixFileMode.GroupRead | UnixFileMode.GroupExecute);
+            UnixFileMode.UserRead
+                | UnixFileMode.UserWrite
+                | UnixFileMode.UserExecute
+                | UnixFileMode.GroupRead
+                | UnixFileMode.GroupExecute
+        );
 
         AuthLogoutResult failed = await harness.Auth.LogoutAsync();
         Assert.True(failed.PendingKeyCleanup);
@@ -368,9 +375,7 @@ public sealed class LocalAuthTests
         Assert.Equal((int)KeyProvider.File, cleanup.KeyProvider);
 
         // The fault clears; the retried logout must finish the protocol.
-        File.SetUnixFileMode(
-            keysDirectory,
-            UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        File.SetUnixFileMode(keysDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
 
         AuthLogoutResult retry = await harness.Auth.LogoutAsync();
         Assert.False(retry.WasSignedIn);
@@ -414,8 +419,9 @@ public sealed class LocalAuthTests
 
         // Login is still blocked with retry guidance and no network access.
         harness.Env.Set(LocalAuth.ApiKeyVariable, "key-1");
-        InvalidOperationException loginException = await Assert.ThrowsAsync<InvalidOperationException>(
-            () => harness.Auth.LoginAsync());
+        InvalidOperationException loginException = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            harness.Auth.LoginAsync()
+        );
         Assert.Contains("logout", loginException.Message);
         Assert.Empty(harness.Handler.Requests);
     }
@@ -507,7 +513,8 @@ public sealed class LocalAuthTests
             "old-key",
             "old-cached-token",
             harness.Clock.UtcNow + TimeSpan.FromHours(5),
-            KeyProvider.Native);
+            KeyProvider.Native
+        );
         harness.Env.Set(LocalAuth.ApiKeyVariable, "new-key");
         string freshToken = TestJwt.Create(harness.Clock.UtcNow + TimeSpan.FromHours(2));
         harness.Handler.EnqueueText(freshToken);
@@ -532,7 +539,8 @@ public sealed class LocalAuthTests
             "key-1",
             "cached-token",
             harness.Clock.UtcNow + TimeSpan.FromHours(2),
-            KeyProvider.External);
+            KeyProvider.External
+        );
 
         // Replace the protecting env key with an invalid one: the recorded External key is unusable.
         harness.Env.Set(TokenKeys.EnvironmentKeyVariable, Convert.ToBase64String(new byte[16]));

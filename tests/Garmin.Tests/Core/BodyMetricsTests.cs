@@ -58,8 +58,9 @@ public class BodyMetricsTests
         using var httpClient = handler.CreateClient();
         var client = new GarminClient(httpClient, new MockTokenProvider("token"));
 
-        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(
-            () => client.GetWeightMeasurementsAsync(Start, End));
+        GarminApiException exception = await Assert.ThrowsAsync<GarminApiException>(() =>
+            client.GetWeightMeasurementsAsync(Start, End)
+        );
 
         Assert.Equal(401, exception.StatusCode);
     }

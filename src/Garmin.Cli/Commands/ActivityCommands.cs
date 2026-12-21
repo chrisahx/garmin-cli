@@ -17,9 +17,11 @@ internal static class ActivityCommandSupport
     /// <exception cref="InvalidArgumentsException">The id is missing, non-numeric or not positive.</exception>
     internal static long ValidateActivityId(string? rawId)
     {
-        if (string.IsNullOrWhiteSpace(rawId)
+        if (
+            string.IsNullOrWhiteSpace(rawId)
             || !long.TryParse(rawId, NumberStyles.None, CultureInfo.InvariantCulture, out long activityId)
-            || activityId <= 0)
+            || activityId <= 0
+        )
         {
             throw new InvalidArgumentsException($"Activity id must be a positive integer; got '{rawId}'.");
         }
@@ -41,7 +43,8 @@ internal static class ActivityCommandSupport
             "yyyy-MM-dd",
             CultureInfo.InvariantCulture,
             DateTimeStyles.None,
-            out DateOnly date)
+            out DateOnly date
+        )
             ? date
             : throw new InvalidArgumentsException($"{argumentName} must be an ISO date (yyyy-MM-dd); got '{value}'.");
     }
@@ -132,7 +135,8 @@ internal sealed class ActivityGetCommand(GarminClient client, CommandOutput outp
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         ActivityIdCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         long activityId = ActivityCommandSupport.ValidateActivityId(settings.Id);
         Activity activity = await client.GetActivityAsync(activityId, cancellationToken);
@@ -144,7 +148,10 @@ internal sealed class ActivityGetCommand(GarminClient client, CommandOutput outp
         }
 
         Summary? summary = activity.SummaryDto;
-        output.WriteField("activity id", ActivityCommandSupport.FormatText(activity.ActivityId?.ToString(CultureInfo.InvariantCulture)));
+        output.WriteField(
+            "activity id",
+            ActivityCommandSupport.FormatText(activity.ActivityId?.ToString(CultureInfo.InvariantCulture))
+        );
         output.WriteField("name", ActivityCommandSupport.FormatText(activity.ActivityName));
         output.WriteField("type", ActivityCommandSupport.FormatText(activity.ActivityTypeDto?.TypeKey));
         output.WriteField("start", ActivityCommandSupport.FormatText(summary?.StartTimeLocal));
@@ -165,11 +172,11 @@ internal sealed class ActivityListCommand(GarminClient client, CommandOutput out
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         ActivityListCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         ActivitySearchFilter filter = BuildFilter(settings);
-        IReadOnlyList<SummarizedActivity> activities =
-            await client.SearchActivitiesAsync(filter, cancellationToken);
+        IReadOnlyList<SummarizedActivity> activities = await client.SearchActivitiesAsync(filter, cancellationToken);
 
         if (output.IsJson)
         {
@@ -186,7 +193,8 @@ internal sealed class ActivityListCommand(GarminClient client, CommandOutput out
         ActivityCommandSupport.WriteTable(
             output,
             new[] { "id", "name", "type", "start", "distance", "duration" },
-            BuildRows(activities));
+            BuildRows(activities)
+        );
         return 0;
     }
 
@@ -212,15 +220,17 @@ internal sealed class ActivityListCommand(GarminClient client, CommandOutput out
     private static string[][] BuildRows(IReadOnlyList<SummarizedActivity> activities)
     {
         return activities
-            .Select(activity => new[]
-            {
-                ActivityCommandSupport.FormatText(activity.ActivityId?.ToString(CultureInfo.InvariantCulture)),
-                ActivityCommandSupport.FormatText(activity.ActivityName),
-                ActivityCommandSupport.FormatText(activity.ActivityType?.TypeKey),
-                ActivityCommandSupport.FormatText(activity.StartTimeLocal),
-                ActivityCommandSupport.FormatNumber(activity.Distance),
-                ActivityCommandSupport.FormatNumber(activity.Duration),
-            })
+            .Select(activity =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatText(activity.ActivityId?.ToString(CultureInfo.InvariantCulture)),
+                    ActivityCommandSupport.FormatText(activity.ActivityName),
+                    ActivityCommandSupport.FormatText(activity.ActivityType?.TypeKey),
+                    ActivityCommandSupport.FormatText(activity.StartTimeLocal),
+                    ActivityCommandSupport.FormatNumber(activity.Distance),
+                    ActivityCommandSupport.FormatNumber(activity.Duration),
+                }
+            )
             .ToArray();
     }
 }
@@ -269,11 +279,11 @@ internal sealed class ActivityWorkoutsCommand(GarminClient client, CommandOutput
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         ActivityIdCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         long activityId = ActivityCommandSupport.ValidateActivityId(settings.Id);
-        IReadOnlyList<ActivityWorkout> workouts =
-            await client.GetActivityWorkoutsAsync(activityId, cancellationToken);
+        IReadOnlyList<ActivityWorkout> workouts = await client.GetActivityWorkoutsAsync(activityId, cancellationToken);
 
         if (output.IsJson)
         {
@@ -288,13 +298,15 @@ internal sealed class ActivityWorkoutsCommand(GarminClient client, CommandOutput
         }
 
         string[][] rows = workouts
-            .Select(workout => new[]
-            {
-                ActivityCommandSupport.FormatNumber(workout.Index),
-                ActivityCommandSupport.FormatText(workout.WorkoutName),
-                ActivityCommandSupport.FormatText(workout.Sport),
-                ActivityCommandSupport.FormatNumber(workout.Steps?.Count),
-            })
+            .Select(workout =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatNumber(workout.Index),
+                    ActivityCommandSupport.FormatText(workout.WorkoutName),
+                    ActivityCommandSupport.FormatText(workout.Sport),
+                    ActivityCommandSupport.FormatNumber(workout.Steps?.Count),
+                }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "index", "name", "sport", "steps" }, rows);
         return 0;
@@ -311,7 +323,8 @@ internal sealed class ActivityTypesCommand(GarminClient client, CommandOutput ou
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         EmptyCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         IReadOnlyList<SimpleActivityType> types = await client.GetActivityTypesAsync(cancellationToken);
 
@@ -328,11 +341,9 @@ internal sealed class ActivityTypesCommand(GarminClient client, CommandOutput ou
         }
 
         string[][] rows = types
-            .Select(type => new[]
-            {
-                ActivityCommandSupport.FormatText(type.Key),
-                ActivityCommandSupport.FormatText(type.Parent),
-            })
+            .Select(type =>
+                new[] { ActivityCommandSupport.FormatText(type.Key), ActivityCommandSupport.FormatText(type.Parent) }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "key", "parent" }, rows);
         return 0;
@@ -349,12 +360,16 @@ internal sealed class ActivitySummaryCommand(GarminClient client, CommandOutput 
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         ActivitySummaryCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly fromDate = ActivityCommandSupport.ParseRequiredDate(settings.FromDate, "<from-date>");
         DateOnly untilDate = ActivityCommandSupport.ParseRequiredDate(settings.ToDate, "<to-date>");
-        IReadOnlyList<WellnessActivitySummary> summaries =
-            await client.GetWellnessActivitySummaryAsync(fromDate, untilDate, cancellationToken);
+        IReadOnlyList<WellnessActivitySummary> summaries = await client.GetWellnessActivitySummaryAsync(
+            fromDate,
+            untilDate,
+            cancellationToken
+        );
 
         if (output.IsJson)
         {
@@ -369,13 +384,16 @@ internal sealed class ActivitySummaryCommand(GarminClient client, CommandOutput 
         }
 
         string[][] rows = summaries
-            .Select(summary => new[]
-            {
-                ActivityCommandSupport.FormatText(
-                    summary.CalendarDate?.LocalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-                ActivityCommandSupport.FormatText(summary.ActivityName),
-                ActivityCommandSupport.FormatText(summary.WellnessActivityType),
-            })
+            .Select(summary =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatText(
+                        summary.CalendarDate?.LocalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    ),
+                    ActivityCommandSupport.FormatText(summary.ActivityName),
+                    ActivityCommandSupport.FormatText(summary.WellnessActivityType),
+                }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "date", "name", "type" }, rows);
         return 0;
@@ -405,7 +423,8 @@ internal sealed class ActivityDownloadCommand(GarminClient client, CommandOutput
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         ActivityDownloadCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         long activityId = ActivityCommandSupport.ValidateActivityId(settings.Id);
         string outputPath = Path.GetFullPath(settings.Output ?? $"activity-{activityId}.zip");
@@ -413,8 +432,7 @@ internal sealed class ActivityDownloadCommand(GarminClient client, CommandOutput
         // Overwrite guard: never replace an existing file silently; refuse before any network call.
         if (File.Exists(outputPath) && !settings.Force)
         {
-            throw new InvalidArgumentsException(
-                $"'{outputPath}' already exists; use --force to overwrite it.");
+            throw new InvalidArgumentsException($"'{outputPath}' already exists; use --force to overwrite it.");
         }
 
         byte[] content = await client.DownloadActivityFileAsync(activityId, cancellationToken);

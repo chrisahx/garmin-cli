@@ -18,38 +18,36 @@ namespace Garmin.Cli.Storage.Migrations
                 name: "Credentials",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
+                    Id = table.Column<int>(type: "INTEGER", nullable: false).Annotation("Sqlite:Autoincrement", true),
                     EncryptedSecrets = table.Column<byte[]>(type: "BLOB", nullable: false),
-                    KeyProvider = table.Column<int>(type: "INTEGER", nullable: false)
+                    KeyProvider = table.Column<int>(type: "INTEGER", nullable: false),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_Credentials", x => x.Id);
-                });
+                }
+            );
 
             migrationBuilder.CreateTable(
                 name: "KeyCleanups",
                 columns: table => new
                 {
-                    Id = table.Column<int>(type: "INTEGER", nullable: false)
-                        .Annotation("Sqlite:Autoincrement", true),
-                    KeyProvider = table.Column<int>(type: "INTEGER", nullable: false)
+                    Id = table.Column<int>(type: "INTEGER", nullable: false).Annotation("Sqlite:Autoincrement", true),
+                    KeyProvider = table.Column<int>(type: "INTEGER", nullable: false),
                 },
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_KeyCleanups", x => x.Id);
-                });
+                }
+            );
         }
 
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            migrationBuilder.DropTable(
-                name: "Credentials");
+            migrationBuilder.DropTable(name: "Credentials");
 
-            migrationBuilder.DropTable(
-                name: "KeyCleanups");
+            migrationBuilder.DropTable(name: "KeyCleanups");
         }
     }
 }

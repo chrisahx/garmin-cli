@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -35,22 +36,28 @@ internal static class PrivateFiles
     private static int O_EXCL => OperatingSystem.IsMacOS() ? 0x800 : RequireVerifiedLinuxAbi(0x80);
     private static int O_NONBLOCK => OperatingSystem.IsMacOS() ? 0x4 : RequireVerifiedLinuxAbi(0x800);
 
-    private static int O_NOFOLLOW => OperatingSystem.IsMacOS()
-        ? 0x100
-        : RuntimeInformation.OSArchitecture switch
-        {
-            Architecture.X64 => 0x20000,
-            Architecture.Arm64 => 0x8000,
-            _ => throw new PlatformNotSupportedException(
-                $"O_NOFOLLOW is not verified for architecture {RuntimeInformation.OSArchitecture}; refusing to open private files without it."),
-        };
+    private static int O_NOFOLLOW =>
+        OperatingSystem.IsMacOS()
+            ? 0x100
+            : RuntimeInformation.OSArchitecture switch
+            {
+                Architecture.X64 => 0x20000,
+                Architecture.Arm64 => 0x8000,
+                _ => throw new PlatformNotSupportedException(
+                    $"O_NOFOLLOW is not verified for architecture {RuntimeInformation.OSArchitecture}; refusing to open private files without it."
+                ),
+            };
 
     private static int RequireVerifiedLinuxAbi(int value)
     {
-        if (!OperatingSystem.IsLinux() || RuntimeInformation.OSArchitecture is not (Architecture.X64 or Architecture.Arm64))
+        if (
+            !OperatingSystem.IsLinux()
+            || RuntimeInformation.OSArchitecture is not (Architecture.X64 or Architecture.Arm64)
+        )
         {
             throw new PlatformNotSupportedException(
-                $"Linux open(2) flags are not verified for {RuntimeInformation.OSDescription} on {RuntimeInformation.OSArchitecture}.");
+                $"Linux open(2) flags are not verified for {RuntimeInformation.OSDescription} on {RuntimeInformation.OSArchitecture}."
+            );
         }
 
         return value;
@@ -93,7 +100,8 @@ internal static class PrivateFiles
         else
         {
             throw new PlatformNotSupportedException(
-                $"Private directories are not supported on {RuntimeInformation.OSDescription}.");
+                $"Private directories are not supported on {RuntimeInformation.OSDescription}."
+            );
         }
     }
 
@@ -140,9 +148,7 @@ internal static class PrivateFiles
         path = AbsolutePath(path);
         RejectLink(path);
 
-        return OperatingSystem.IsWindows()
-            ? OpenWindowsStateFile(path)
-            : OpenUnixLockFile(path);
+        return OperatingSystem.IsWindows() ? OpenWindowsStateFile(path) : OpenUnixLockFile(path);
     }
 
     [UnsupportedOSPlatform("windows")]
@@ -150,14 +156,17 @@ internal static class PrivateFiles
     {
         RequireUnix("The state lock");
 
-        FileStream stream = new(path, new FileStreamOptions
-        {
-            Mode = FileMode.OpenOrCreate,
-            Access = FileAccess.ReadWrite,
-            Share = FileShare.None,
-            // Owner-only from creation (F6); the chmod below defeats any restrictive umask.
-            UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
-        });
+        FileStream stream = new(
+            path,
+            new FileStreamOptions
+            {
+                Mode = FileMode.OpenOrCreate,
+                Access = FileAccess.ReadWrite,
+                Share = FileShare.None,
+                // Owner-only from creation (F6); the chmod below defeats any restrictive umask.
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            }
+        );
 
         try
         {
@@ -178,9 +187,16 @@ internal static class PrivateFiles
         // .NET FileSystemAclExtensions.Create accepts explicit desired rights and an initial
         // descriptor. OpenOrCreate applies the descriptor only on creation. Keep FileShare.None
         // throughout inspection and any repair; ordinary ReadWrite does not include WRITE_DAC.
-        const FileSystemRights rights = FileSystemRights.Read | FileSystemRights.Write | FileSystemRights.ChangePermissions;
+        const FileSystemRights rights =
+            FileSystemRights.Read | FileSystemRights.Write | FileSystemRights.ChangePermissions;
         FileStream stream = new FileInfo(path).Create(
-            FileMode.OpenOrCreate, rights, FileShare.None, 4096, FileOptions.None, CurrentUserOnlyFileSecurity());
+            FileMode.OpenOrCreate,
+            rights,
+            FileShare.None,
+            4096,
+            FileOptions.None,
+            CurrentUserOnlyFileSecurity()
+        );
         try
         {
             if (!IsWindowsOwnerOnly(stream.GetAccessControl(), path))
@@ -219,7 +235,8 @@ internal static class PrivateFiles
         }
 
         throw new PlatformNotSupportedException(
-            $"Link rejection is not supported on {RuntimeInformation.OSDescription}.");
+            $"Link rejection is not supported on {RuntimeInformation.OSDescription}."
+        );
     }
 
     /// <summary>
@@ -233,9 +250,7 @@ internal static class PrivateFiles
         path = AbsolutePath(path);
         RejectLink(path);
 
-        return OperatingSystem.IsWindows()
-            ? CreateWindowsFileExclusively(path)
-            : CreateUnixFileExclusively(path);
+        return OperatingSystem.IsWindows() ? CreateWindowsFileExclusively(path) : CreateUnixFileExclusively(path);
     }
 
     private static FileStream CreateUnixFileExclusively(string path)
@@ -339,7 +354,8 @@ internal static class PrivateFiles
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsMacOS())
         {
             throw new PlatformNotSupportedException(
-                $"{feature} are not supported on {RuntimeInformation.OSDescription}.");
+                $"{feature} are not supported on {RuntimeInformation.OSDescription}."
+            );
         }
     }
 
@@ -374,9 +390,7 @@ internal static class PrivateFiles
 
     private static int FchmodUnix(int fd, int mode)
     {
-        return OperatingSystem.IsLinux()
-            ? Fchmod(fd, mode)
-            : FchmodMacOs(fd, mode);
+        return OperatingSystem.IsLinux() ? Fchmod(fd, mode) : FchmodMacOs(fd, mode);
     }
 
     [SupportedOSPlatform("windows")]
@@ -418,10 +432,23 @@ internal static class PrivateFiles
     private static bool IsWindowsOwnerOnly(FileSystemSecurity security, string path)
     {
         SecurityIdentifier currentUser = CurrentUserSid();
-        if (!currentUser.Equals(security.GetOwner(typeof(SecurityIdentifier))))
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        SecurityIdentifier? owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (
+            !OwnerIsCurrentUserOrOneOfItsGroups(
+                currentUser.Value,
+                owner?.Value,
+                identity.Groups.Select(group => group.Value)
+            )
+        )
         {
-            // Never attempt to repair another user's file or directory.
-            throw new KeySecurityException($"'{path}' is not owned by the current user.");
+            // Never attempt to repair another user's file or directory. A group owner the user
+            // belongs to is acceptable (e.g. BUILTIN\Administrators on GitHub Actions Windows
+            // runners): the protected, current-user-only ACL below still restricts access, and
+            // only members of the owning group — which include this user — hold owner rights.
+            throw new KeySecurityException(
+                $"'{path}' is not owned by the current user or one of the groups the user belongs to."
+            );
         }
 
         if (!security.AreAccessRulesProtected)
@@ -429,9 +456,12 @@ internal static class PrivateFiles
             return false;
         }
 
-        return security.GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
+        return security
+            .GetAccessRules(includeExplicit: true, includeInherited: true, typeof(SecurityIdentifier))
             .Cast<FileSystemAccessRule>()
-            .All(rule => rule.AccessControlType != AccessControlType.Allow || currentUser.Equals(rule.IdentityReference));
+            .All(rule =>
+                rule.AccessControlType != AccessControlType.Allow || currentUser.Equals(rule.IdentityReference)
+            );
     }
 
     [SupportedOSPlatform("windows")]
@@ -439,10 +469,9 @@ internal static class PrivateFiles
     {
         FileSecurity security = new();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            CurrentUserSid(),
-            FileSystemRights.FullControl,
-            AccessControlType.Allow));
+        security.AddAccessRule(
+            new FileSystemAccessRule(CurrentUserSid(), FileSystemRights.FullControl, AccessControlType.Allow)
+        );
         return security;
     }
 
@@ -451,10 +480,9 @@ internal static class PrivateFiles
     {
         DirectorySecurity security = new();
         security.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
-        security.AddAccessRule(new FileSystemAccessRule(
-            CurrentUserSid(),
-            FileSystemRights.FullControl,
-            AccessControlType.Allow));
+        security.AddAccessRule(
+            new FileSystemAccessRule(CurrentUserSid(), FileSystemRights.FullControl, AccessControlType.Allow)
+        );
         return security;
     }
 
@@ -469,7 +497,8 @@ internal static class PrivateFiles
             FileShare.None,
             bufferSize: 4096,
             FileOptions.None,
-            CurrentUserOnlyFileSecurity());
+            CurrentUserOnlyFileSecurity()
+        );
     }
 
     [SupportedOSPlatform("windows")]
@@ -479,8 +508,10 @@ internal static class PrivateFiles
         string root = Path.GetPathRoot(fullPath)!;
         string current = root;
 
-        foreach (string segment in fullPath[root.Length..]
-                     .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries))
+        foreach (
+            string segment in fullPath[root.Length..]
+                .Split(Path.DirectorySeparatorChar, StringSplitOptions.RemoveEmptyEntries)
+        )
         {
             current = Path.Combine(current, segment);
             FileAttributes attributes;
@@ -495,18 +526,51 @@ internal static class PrivateFiles
 
             if ((attributes & FileAttributes.ReparsePoint) != 0)
             {
-                throw new KeySecurityException(
-                    $"Refusing to use symlinked or reparse path component '{current}'.");
+                throw new KeySecurityException($"Refusing to use symlinked or reparse path component '{current}'.");
             }
         }
+    }
+
+    /// <summary>
+    /// Pure SID-membership logic behind the ownership check (no platform-specific calls, so it is
+    /// covered on any OS): the owner must be the current user or one of the groups the user belongs
+    /// to. Hosts such as GitHub Actions Windows runners create objects owned by BUILTIN\Administrators
+    /// rather than the job user; a group owner the user belongs to is acceptable because the caller
+    /// still enforces a protected, current-user-only ACL, and only members of the owning group —
+    /// which include this user — can exercise owner rights on the object.
+    /// </summary>
+    internal static bool OwnerIsCurrentUserOrOneOfItsGroups(
+        string currentUserSid,
+        string? ownerSid,
+        IEnumerable<string> groupSids
+    )
+    {
+        if (ownerSid is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(currentUserSid, ownerSid, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (string groupSid in groupSids)
+        {
+            if (string.Equals(groupSid, ownerSid, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [SupportedOSPlatform("windows")]
     private static SecurityIdentifier CurrentUserSid()
     {
         using WindowsIdentity identity = WindowsIdentity.GetCurrent();
-        return identity.User
-            ?? throw new KeySecurityException("Cannot determine the current Windows user.");
+        return identity.User ?? throw new KeySecurityException("Cannot determine the current Windows user.");
     }
 
     private static IOException PInvokeFailed(string path, string operation)
@@ -526,8 +590,16 @@ internal static class PrivateFiles
     // x2-x7 so the fixed P/Invoke puts mode at [sp] (verified with LLVM's arm64-apple target).
     [DllImport("libSystem.dylib", EntryPoint = "open", SetLastError = true)]
     private static extern int OpenMacOsArm64(
-        [MarshalAs(UnmanagedType.LPUTF8Str)] string path, int flags,
-        int x2, int x3, int x4, int x5, int x6, int x7, long mode);
+        [MarshalAs(UnmanagedType.LPUTF8Str)] string path,
+        int flags,
+        int x2,
+        int x3,
+        int x4,
+        int x5,
+        int x6,
+        int x7,
+        long mode
+    );
 
     [DllImport("libc", EntryPoint = "fchmod", SetLastError = true)]
     private static extern int Fchmod(int fd, int mode);

@@ -24,7 +24,8 @@ internal sealed class SleepDayCommand(GarminClient client, CommandOutput output)
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         OptionalDateCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly? date = ActivityCommandSupport.ParseOptionalDate(settings.Date, "--date");
         DailySleepDTO sleep = await client.GetDailySleepAsync(date, cancellationToken);
@@ -57,12 +58,16 @@ internal sealed class SleepSummariesCommand(GarminClient client, CommandOutput o
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         OptionalDateRangeCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly? startDate = ActivityCommandSupport.ParseOptionalDate(settings.StartDate, "--start-date");
         DateOnly? endDate = ActivityCommandSupport.ParseOptionalDate(settings.EndDate, "--end-date");
-        IReadOnlyList<DailySleepDTO> summaries =
-            await client.GetDailySleepSummariesAsync(startDate, endDate, cancellationToken);
+        IReadOnlyList<DailySleepDTO> summaries = await client.GetDailySleepSummariesAsync(
+            startDate,
+            endDate,
+            cancellationToken
+        );
 
         if (output.IsJson)
         {
@@ -77,11 +82,13 @@ internal sealed class SleepSummariesCommand(GarminClient client, CommandOutput o
         }
 
         string[][] rows = summaries
-            .Select(night => new[]
-            {
-                ActivityCommandSupport.FormatText(night.CalendarDate),
-                ActivityCommandSupport.FormatNumber(night.SleepTimeSeconds),
-            })
+            .Select(night =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatText(night.CalendarDate),
+                    ActivityCommandSupport.FormatNumber(night.SleepTimeSeconds),
+                }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "date", "sleep (s)" }, rows);
         return 0;
@@ -99,13 +106,18 @@ internal sealed class BodyBatteryCommand(GarminClient client, CommandOutput outp
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         BodyBatteryCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly? startDate = ActivityCommandSupport.ParseOptionalDate(settings.StartDate, "--start-date");
         DateOnly? endDate = ActivityCommandSupport.ParseOptionalDate(settings.EndDate, "--end-date");
         int? chunks = ActivityCommandSupport.ParseOptionalInt(settings.Chunks, "--chunks");
-        IReadOnlyList<BodyBatteryDailyReportDTO> reports =
-            await client.GetBodyBatteryDailyReportAsync(startDate, endDate, chunks, cancellationToken);
+        IReadOnlyList<BodyBatteryDailyReportDTO> reports = await client.GetBodyBatteryDailyReportAsync(
+            startDate,
+            endDate,
+            chunks,
+            cancellationToken
+        );
 
         if (output.IsJson)
         {
@@ -120,13 +132,16 @@ internal sealed class BodyBatteryCommand(GarminClient client, CommandOutput outp
         }
 
         string[][] rows = reports
-            .Select(report => new[]
-            {
-                ActivityCommandSupport.FormatText(
-                    report.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)),
-                ActivityCommandSupport.FormatNumber(report.Charged),
-                ActivityCommandSupport.FormatNumber(report.Drained),
-            })
+            .Select(report =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatText(
+                        report.Date?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+                    ),
+                    ActivityCommandSupport.FormatNumber(report.Charged),
+                    ActivityCommandSupport.FormatNumber(report.Drained),
+                }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "date", "charged", "drained" }, rows);
         return 0;
@@ -137,13 +152,13 @@ internal sealed class BodyBatteryCommand(GarminClient client, CommandOutput outp
 /// <c>garmin spo2</c> — the SpO2 acclimation summary for a single calendar date (T004
 /// GetSpo2AcclimationAsync). The date is validated client-side before any network call.
 /// </summary>
-internal sealed class Spo2Command(GarminClient client, CommandOutput output)
-    : AsyncCommand<SingleDateCommandSettings>
+internal sealed class Spo2Command(GarminClient client, CommandOutput output) : AsyncCommand<SingleDateCommandSettings>
 {
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         SingleDateCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly calendarDate = ActivityCommandSupport.ParseRequiredDate(settings.Date, "<date>");
         DailySpO2AndAcclimationDTO spo2 = await client.GetSpo2AcclimationAsync(calendarDate, cancellationToken);
@@ -174,7 +189,8 @@ internal sealed class HeartRateCommand(GarminClient client, CommandOutput output
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         OptionalDateCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly? date = ActivityCommandSupport.ParseOptionalDate(settings.Date, "--date");
         DailyHeartRateDTO heartRate = await client.GetDailyHeartRateAsync(date, cancellationToken);
@@ -188,13 +204,16 @@ internal sealed class HeartRateCommand(GarminClient client, CommandOutput output
         output.WriteField(
             "date",
             ActivityCommandSupport.FormatText(
-                heartRate.CalendarDate?.LocalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+                heartRate.CalendarDate?.LocalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            )
+        );
         output.WriteField("min heart rate", ActivityCommandSupport.FormatNumber(heartRate.MinHeartRate));
         output.WriteField("max heart rate", ActivityCommandSupport.FormatNumber(heartRate.MaxHeartRate));
         output.WriteField("resting heart rate", ActivityCommandSupport.FormatNumber(heartRate.RestingHeartRate));
         output.WriteField(
             "last 7 days avg resting",
-            ActivityCommandSupport.FormatNumber(heartRate.LastSevenDaysAvgRestingHeartRate));
+            ActivityCommandSupport.FormatNumber(heartRate.LastSevenDaysAvgRestingHeartRate)
+        );
         return 0;
     }
 }
@@ -210,7 +229,8 @@ internal sealed class NutritionCommand(GarminClient client, CommandOutput output
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         NutritionCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly date = ActivityCommandSupport.ParseRequiredDate(settings.Date, "<date>");
         long? mealId = ParseOptionalMealId(settings.MealId);
@@ -220,7 +240,8 @@ internal sealed class NutritionCommand(GarminClient client, CommandOutput output
             settings.IncludeNutrition ? true : null,
             settings.IncludeMedia ? true : null,
             mealId,
-            cancellationToken);
+            cancellationToken
+        );
 
         if (output.IsJson)
         {
@@ -245,12 +266,14 @@ internal sealed class NutritionCommand(GarminClient client, CommandOutput output
             return;
         }
 
-        string[][] rows = logs.LoggedFoodsWithServingSizes
-            .Select(food => new[]
-            {
-                ActivityCommandSupport.FormatText(food.FoodMetaData.FoodName),
-                ActivityCommandSupport.FormatNumber(food.NutritionContents.Sum(content => content.Calories)),
-            })
+        string[][] rows = logs
+            .LoggedFoodsWithServingSizes.Select(food =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatText(food.FoodMetaData.FoodName),
+                    ActivityCommandSupport.FormatNumber(food.NutritionContents.Sum(content => content.Calories)),
+                }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "food", "calories" }, rows);
     }
@@ -284,11 +307,15 @@ internal sealed class FitNessageCommand(GarminClient client, CommandOutput outpu
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         FitNessageCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly calendarDate = ActivityCommandSupport.ParseRequiredDate(settings.Date, "<date>");
-        IReadOnlyList<FitnessAgeDTO> fitnessAge =
-            await client.GetFitNessageAsync(calendarDate, settings.FullHistoryScan ? true : null, cancellationToken);
+        IReadOnlyList<FitnessAgeDTO> fitnessAge = await client.GetFitNessageAsync(
+            calendarDate,
+            settings.FullHistoryScan ? true : null,
+            cancellationToken
+        );
 
         if (output.IsJson)
         {
@@ -303,12 +330,14 @@ internal sealed class FitNessageCommand(GarminClient client, CommandOutput outpu
         }
 
         string[][] rows = fitnessAge
-            .Select(entry => new[]
-            {
-                ActivityCommandSupport.FormatNumber(entry.ChronologicalAge),
-                ActivityCommandSupport.FormatNumber(entry.FitnessAge),
-                ActivityCommandSupport.FormatNumber(entry.AchievableFitnessAge),
-            })
+            .Select(entry =>
+                new[]
+                {
+                    ActivityCommandSupport.FormatNumber(entry.ChronologicalAge),
+                    ActivityCommandSupport.FormatNumber(entry.FitnessAge),
+                    ActivityCommandSupport.FormatNumber(entry.AchievableFitnessAge),
+                }
+            )
             .ToArray();
         ActivityCommandSupport.WriteTable(output, new[] { "chronological age", "fitness age", "achievable" }, rows);
         return 0;
@@ -326,7 +355,8 @@ internal sealed class CycleDayViewCommand(GarminClient client, CommandOutput out
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         CycleDayViewCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly calendarDate = ActivityCommandSupport.ParseRequiredDate(settings.Date, "<date>");
         DateOnly? todayDate = ActivityCommandSupport.ParseOptionalDate(settings.TodayDate, "--today-date");
@@ -336,7 +366,8 @@ internal sealed class CycleDayViewCommand(GarminClient client, CommandOutput out
             settings.ReducedResponse ? true : null,
             settings.SkipBm ? true : null,
             settings.IncludeAnalysis ? true : null,
-            cancellationToken);
+            cancellationToken
+        );
 
         if (output.IsJson)
         {
@@ -355,10 +386,14 @@ internal sealed class CycleDayViewCommand(GarminClient client, CommandOutput out
         output.WriteField(
             "date",
             ActivityCommandSupport.FormatText(
-                dayLog?.CalendarDate?.LocalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)));
+                dayLog?.CalendarDate?.LocalDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
+            )
+        );
         output.WriteField("flow", ActivityCommandSupport.FormatText(dayLog?.Flow));
-        output.WriteField("moods", ActivityCommandSupport.FormatText(
-            dayLog?.Moods is { Count: > 0 } moods ? string.Join(", ", moods) : null));
+        output.WriteField(
+            "moods",
+            ActivityCommandSupport.FormatText(dayLog?.Moods is { Count: > 0 } moods ? string.Join(", ", moods) : null)
+        );
         output.WriteField("notes", ActivityCommandSupport.FormatText(dayLog?.Notes));
         output.WriteField("day in cycle", ActivityCommandSupport.FormatNumber(dayView.DaySummary?.DayInCycle));
         output.WriteField("cycle type", ActivityCommandSupport.FormatText(dayView.DaySummary?.CycleType));
@@ -375,11 +410,11 @@ internal sealed class CycleSummaryCommand(GarminClient client, CommandOutput out
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         SingleDateCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         DateOnly calendarDate = ActivityCommandSupport.ParseRequiredDate(settings.Date, "<date>");
-        MenstrualCycleSummaryDTO summary =
-            await client.GetMenstrualCycleSummaryAsync(calendarDate, cancellationToken);
+        MenstrualCycleSummaryDTO summary = await client.GetMenstrualCycleSummaryAsync(calendarDate, cancellationToken);
 
         if (output.IsJson)
         {
@@ -399,13 +434,13 @@ internal sealed class CycleSummaryCommand(GarminClient client, CommandOutput out
 /// <summary>
 /// <c>garmin profile</c> — the user's profile settings (T006 GetUserProfileSettingsAsync).
 /// </summary>
-internal sealed class ProfileCommand(GarminClient client, CommandOutput output)
-    : AsyncCommand<EmptyCommandSettings>
+internal sealed class ProfileCommand(GarminClient client, CommandOutput output) : AsyncCommand<EmptyCommandSettings>
 {
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         EmptyCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         UserSettingsDTO profile = await client.GetUserProfileSettingsAsync(cancellationToken);
 

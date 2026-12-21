@@ -78,7 +78,8 @@ internal sealed class LocalStore : IDisposable
         } while (Stopwatch.GetElapsedTime(start) < _lockTimeout);
 
         throw new LockTimeoutException(
-            $"Could not acquire the CLI state lock '{LockFilePath}' within {_lockTimeout.TotalSeconds:0.###} s; another garmin invocation may be running.");
+            $"Could not acquire the CLI state lock '{LockFilePath}' within {_lockTimeout.TotalSeconds:0.###} s; another garmin invocation may be running."
+        );
     }
 
     /// <summary>
@@ -127,7 +128,8 @@ internal sealed class LocalStore : IDisposable
         if (database.KeyCleanups.Find(SingletonRowId) != null)
         {
             throw new InvalidOperationException(
-                "Cannot store credentials while a key cleanup is pending; finish the logout key deletion first.");
+                "Cannot store credentials while a key cleanup is pending; finish the logout key deletion first."
+            );
         }
 
         CredentialRow? row = database.Credentials.Find(SingletonRowId);
@@ -219,11 +221,7 @@ internal sealed class LocalStore : IDisposable
 
     private LocalDatabase CreateDatabase()
     {
-        SqliteConnectionStringBuilder connectionString = new()
-        {
-            DataSource = DatabasePath,
-            Pooling = false,
-        };
+        SqliteConnectionStringBuilder connectionString = new() { DataSource = DatabasePath, Pooling = false };
 
         DbContextOptions<LocalDatabase> options = new DbContextOptionsBuilder<LocalDatabase>()
             .UseSqlite(connectionString.ToString(), sqlite => sqlite.CommandTimeout(CommandTimeoutSeconds))

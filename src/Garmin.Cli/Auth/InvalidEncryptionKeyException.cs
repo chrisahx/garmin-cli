@@ -8,7 +8,5 @@ namespace Garmin.Cli.Auth;
 internal sealed class InvalidEncryptionKeyException : Exception
 {
     public InvalidEncryptionKeyException(string message)
-        : base(message)
-    {
-    }
+        : base(message) { }
 }

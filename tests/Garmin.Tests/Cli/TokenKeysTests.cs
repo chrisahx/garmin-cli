@@ -14,11 +14,13 @@ public sealed class TokenKeysTests
     private static TokenKeys NewTokenKeys(
         TempDirectory temp,
         Dictionary<string, string?> environment,
-        Func<INativeTokenStore> createNativeStore) =>
+        Func<INativeTokenStore> createNativeStore
+    ) =>
         new(
             NewFileTokenKey(temp),
             () => environment.TryGetValue(TokenKeys.EnvironmentKeyVariable, out string? value) ? value : null,
-            createNativeStore);
+            createNativeStore
+        );
 
     private static Dictionary<string, string?> EmptyEnvironment() => new();
 
@@ -29,11 +31,13 @@ public sealed class TokenKeysTests
     private static TokenKeys NewTokenKeysForDb(
         TempDirectory temp,
         string dataDir,
-        Func<INativeTokenStore> createNativeStore) =>
+        Func<INativeTokenStore> createNativeStore
+    ) =>
         new(
             new FileTokenKey(temp.Combine(dataDir, "garmin.db"), temp.Combine("config")),
             static () => null,
-            createNativeStore);
+            createNativeStore
+        );
 
     // ---- T007-TC05(a): valid env key -> External, never deleted on logout path ----
 
@@ -62,10 +66,7 @@ public sealed class TokenKeysTests
     {
         using TempDirectory temp = new();
         string environmentKeyValue = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
-        Dictionary<string, string?> environment = new()
-        {
-            [TokenKeys.EnvironmentKeyVariable] = environmentKeyValue,
-        };
+        Dictionary<string, string?> environment = new() { [TokenKeys.EnvironmentKeyVariable] = environmentKeyValue };
         FakeNativeTokenStore native = new();
         native.Set(NativeEntry(temp), RandomNumberGenerator.GetBytes(32));
         FileTokenKey fileKey = NewFileTokenKey(temp);
@@ -107,10 +108,7 @@ public sealed class TokenKeysTests
     public void Select_MalformedBase64EnvironmentKey_HardFailsWithoutFallback()
     {
         using TempDirectory temp = new();
-        Dictionary<string, string?> environment = new()
-        {
-            [TokenKeys.EnvironmentKeyVariable] = "not!valid base64",
-        };
+        Dictionary<string, string?> environment = new() { [TokenKeys.EnvironmentKeyVariable] = "not!valid base64" };
         TokenKeys keys = NewTokenKeys(temp, environment, () => new FakeNativeTokenStore());
 
         Assert.Throws<InvalidEncryptionKeyException>(() => keys.Select());
@@ -158,10 +156,9 @@ public sealed class TokenKeysTests
     public void Select_NativeStoreUnavailable_FallsBackToFileKeyWithSignal()
     {
         using TempDirectory temp = new();
-        TokenKeys keys = NewTokenKeys(
-            temp,
-            EmptyEnvironment(),
-            static () => throw new LatchkeyBackendUnavailableException("no usable OS credential store"));
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), static () =>
+            throw new LatchkeyBackendUnavailableException("no usable OS credential store")
+        );
 
         KeySelection selection = keys.Select();
 
@@ -356,10 +353,9 @@ public sealed class TokenKeysTests
     {
         // The exception must propagate so T008 keeps the KeyCleanup row pending (D009 retryability).
         using TempDirectory temp = new();
-        TokenKeys keys = NewTokenKeys(
-            temp,
-            EmptyEnvironment(),
-            static () => throw new LatchkeyBackendUnavailableException("no usable OS credential store"));
+        TokenKeys keys = NewTokenKeys(temp, EmptyEnvironment(), static () =>
+            throw new LatchkeyBackendUnavailableException("no usable OS credential store")
+        );
 
         Assert.Throws<LatchkeyBackendUnavailableException>(() => keys.Delete(KeyProvider.Native));
     }

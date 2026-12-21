@@ -1,21 +1,19 @@
 <Project Sdk="Microsoft.NET.Sdk">
+    <PropertyGroup>
+        <TargetFramework>net10.0</TargetFramework>
+        <ImplicitUsings>enable</ImplicitUsings>
+        <Nullable>enable</Nullable>
+        <PackageId>Garmin.Core</PackageId>
+        <Version>0.1.0</Version>
+        <Description>Typed .NET client for the Garmin Connect API.</Description>
+        <RepositoryUrl>https://github.com/chrisahx/garmin-cli</RepositoryUrl>
+        <PackageReadmeFile>README.md</PackageReadmeFile>
+        <PackageLicenseFile Condition="Exists('../../LICENSE')">LICENSE</PackageLicenseFile>
+    </PropertyGroup>
 
-  <PropertyGroup>
-    <TargetFramework>net10.0</TargetFramework>
-    <ImplicitUsings>enable</ImplicitUsings>
-    <Nullable>enable</Nullable>
-    <PackageId>Garmin.Core</PackageId>
-    <Version>0.1.0</Version>
-    <Description>Typed .NET client for the Garmin Connect API.</Description>
-    <RepositoryUrl>https://github.com/chrisahx/garmin-cli</RepositoryUrl>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-    <PackageLicenseFile Condition="Exists('../../LICENSE')">LICENSE</PackageLicenseFile>
-  </PropertyGroup>
-
-  <ItemGroup>
-    <None Include="../../README.md" Pack="true" PackagePath="/" />
-    <None Include="../../LICENSE" Pack="true" PackagePath="/" Condition="Exists('../../LICENSE')" />
-    <InternalsVisibleTo Include="Garmin.Tests" />
-  </ItemGroup>
-
+    <ItemGroup>
+        <None Include="../../README.md" Pack="true" PackagePath="/" />
+        <None Include="../../LICENSE" Pack="true" PackagePath="/" Condition="Exists('../../LICENSE')" />
+        <InternalsVisibleTo Include="Garmin.Tests" />
+    </ItemGroup>
 </Project>

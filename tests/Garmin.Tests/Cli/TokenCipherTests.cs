@@ -11,12 +11,13 @@ public sealed class TokenCipherTests
     private static readonly byte[] Key = RandomNumberGenerator.GetBytes(32);
     private static readonly byte[] OtherKey = RandomNumberGenerator.GetBytes(32);
 
-    private static EncryptedSecretRecord SampleRecord() => new()
-    {
-        ApiKey = "garmin-api-key-abc123",
-        CachedAccessToken = "eyJhbGciOiJIUzI1NiJ9.cGF5bG9hZA.c2lnbmF0dXJl",
-        CachedTokenExpiresAt = new DateTimeOffset(2026, 5, 21, 14, 30, 0, TimeSpan.Zero),
-    };
+    private static EncryptedSecretRecord SampleRecord() =>
+        new()
+        {
+            ApiKey = "garmin-api-key-abc123",
+            CachedAccessToken = "eyJhbGciOiJIUzI1NiJ9.cGF5bG9hZA.c2lnbmF0dXJl",
+            CachedTokenExpiresAt = new DateTimeOffset(2026, 5, 21, 14, 30, 0, TimeSpan.Zero),
+        };
 
     [Fact]
     public void EncryptThenDecrypt_RoundTripsTheRecord()
@@ -65,7 +66,8 @@ public sealed class TokenCipherTests
             Exception? exception = Record.Exception(() => cipher.Decrypt(tampered));
             Assert.True(
                 exception is CryptographicException,
-                $"Tampered byte {i} did not throw CryptographicException (got {exception?.GetType().Name}).");
+                $"Tampered byte {i} did not throw CryptographicException (got {exception?.GetType().Name})."
+            );
         }
     }
 
@@ -86,7 +88,8 @@ public sealed class TokenCipherTests
         EncryptedSecretRecord record = SampleRecord();
         byte[] expectedPlaintext = JsonSerializer.SerializeToUtf8Bytes(
             record,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        );
 
         byte[] blob = cipher.Encrypt(record);
 
@@ -102,7 +105,8 @@ public sealed class TokenCipherTests
         EncryptedSecretRecord record = SampleRecord();
         byte[] expectedPlaintext = JsonSerializer.SerializeToUtf8Bytes(
             record,
-            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            new JsonSerializerOptions(JsonSerializerDefaults.Web)
+        );
 
         byte[] blob = cipher.Encrypt(record);
 
@@ -118,8 +122,24 @@ public sealed class TokenCipherTests
 
         // Swapped roles cannot work: the tag slice is not a valid nonce size, and a 12-byte
         // tag slice is not a valid tag size.
-        Assert.Throws<ArgumentException>(() => aes.Decrypt(tag, ciphertext, nonce, new byte[ciphertext.Length], Encoding.UTF8.GetBytes("Garmin.Cli tokens v1")));
-        Assert.Throws<ArgumentException>(() => aes.Decrypt(nonce, ciphertext, tag[..12], new byte[ciphertext.Length], Encoding.UTF8.GetBytes("Garmin.Cli tokens v1")));
+        Assert.Throws<ArgumentException>(() =>
+            aes.Decrypt(
+                tag,
+                ciphertext,
+                nonce,
+                new byte[ciphertext.Length],
+                Encoding.UTF8.GetBytes("Garmin.Cli tokens v1")
+            )
+        );
+        Assert.Throws<ArgumentException>(() =>
+            aes.Decrypt(
+                nonce,
+                ciphertext,
+                tag[..12],
+                new byte[ciphertext.Length],
+                Encoding.UTF8.GetBytes("Garmin.Cli tokens v1")
+            )
+        );
     }
 
     [Fact]

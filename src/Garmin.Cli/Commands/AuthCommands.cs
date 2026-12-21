@@ -14,7 +14,8 @@ internal sealed class AuthLoginCommand(LocalAuth auth, CommandOutput output) : A
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         EmptyCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         AuthLoginResult result = await auth.LoginAsync(cancellationToken);
 
@@ -46,7 +47,8 @@ internal sealed class AuthStatusCommand(LocalAuth auth, CommandOutput output) : 
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         EmptyCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         AuthStatusResult result = await auth.StatusAsync(cancellationToken);
 
@@ -88,7 +90,8 @@ internal sealed class AuthLogoutCommand(LocalAuth auth, CommandOutput output) : 
     public override async Task<int> ExecuteAsync(
         CommandContext context,
         EmptyCommandSettings settings,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         AuthLogoutResult result = await auth.LogoutAsync(cancellationToken);
 
@@ -98,12 +101,14 @@ internal sealed class AuthLogoutCommand(LocalAuth auth, CommandOutput output) : 
         }
         else
         {
-            output.WriteLine(result switch
-            {
-                { WasSignedIn: true } => "logged out",
-                { KeyCleanupCompleted: true } => "key cleanup completed",
-                _ => "already signed out",
-            });
+            output.WriteLine(
+                result switch
+                {
+                    { WasSignedIn: true } => "logged out",
+                    { KeyCleanupCompleted: true } => "key cleanup completed",
+                    _ => "already signed out",
+                }
+            );
             foreach (CliWarning warning in result.Warnings)
             {
                 output.WriteWarning(warning);

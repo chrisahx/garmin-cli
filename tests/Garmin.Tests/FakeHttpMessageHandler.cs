@@ -28,10 +28,7 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     /// </summary>
     public HttpClient CreateClient()
     {
-        return new HttpClient(this)
-        {
-            BaseAddress = new Uri("https://personal.connectapi.garmin.com"),
-        };
+        return new HttpClient(this) { BaseAddress = new Uri("https://personal.connectapi.garmin.com") };
     }
 
     /// <summary>Scripts a JSON response with the given status code.</summary>
@@ -39,52 +36,46 @@ public sealed class FakeHttpMessageHandler : HttpMessageHandler
     public void EnqueueJson(string json, HttpStatusCode statusCode = HttpStatusCode.OK)
     {
         EnqueueResponse(
-            new HttpResponseMessage(statusCode)
-            {
-                Content = new StringContent(json, Encoding.UTF8, "application/json"),
-            });
+            new HttpResponseMessage(statusCode) { Content = new StringContent(json, Encoding.UTF8, "application/json") }
+        );
     }
 
     /// <summary>Scripts a plain-text response with the given status code.</summary>
     public void EnqueueText(string text, HttpStatusCode statusCode = HttpStatusCode.OK)
     {
         EnqueueResponse(
-            new HttpResponseMessage(statusCode)
-            {
-                Content = new StringContent(text, Encoding.UTF8, "text/plain"),
-            });
+            new HttpResponseMessage(statusCode) { Content = new StringContent(text, Encoding.UTF8, "text/plain") }
+        );
     }
+
     /// <summary>Scripts a raw binary response with the given status code.</summary>
     public void EnqueueBytes(byte[] content, HttpStatusCode statusCode = HttpStatusCode.OK)
     {
-        EnqueueResponse(
-            new HttpResponseMessage(statusCode)
-            {
-                Content = new ByteArrayContent(content),
-            });
+        EnqueueResponse(new HttpResponseMessage(statusCode) { Content = new ByteArrayContent(content) });
     }
 #pragma warning restore CA2000
 
     protected override async Task<HttpResponseMessage> SendAsync(
         HttpRequestMessage request,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
         cancellationToken.ThrowIfCancellationRequested();
 
-        string? body = request.Content is null
-            ? null
-            : await request.Content.ReadAsStringAsync(cancellationToken);
+        string? body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
         var headers = request.Headers.ToDictionary(
             header => header.Key,
             header => header.Value.ToArray(),
-            StringComparer.OrdinalIgnoreCase);
+            StringComparer.OrdinalIgnoreCase
+        );
         Requests.Add(new CapturedRequest(request.Method, request.RequestUri, headers, body));
 
         if (_scriptedResponses.Count == 0)
         {
             throw new InvalidOperationException(
-                "FakeHttpMessageHandler has no scripted response queued for this request.");
+                "FakeHttpMessageHandler has no scripted response queued for this request."
+            );
         }
 
         return _scriptedResponses.Dequeue();

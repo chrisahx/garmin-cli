@@ -38,7 +38,8 @@ public class WellnessTests
         HrvDailySummaryDTO? result = await GetFixtureAsync(
             "hrv-daily",
             "/hrv-service/hrv/daily/2026-01-01/2026-01-07",
-            client => client.GetHrvDailyAsync(Start, End));
+            client => client.GetHrvDailyAsync(Start, End)
+        );
 
         Assert.NotNull(result);
         Assert.Equal(5000000000L, result.UserProfilePk);
@@ -52,10 +53,9 @@ public class WellnessTests
     [Fact]
     public async Task GetHrvAsync_ReturnsReadingsForDay()
     {
-        HrvChartDTO? result = await GetFixtureAsync(
-            "hrv",
-            "/hrv-service/hrv/2026-01-05",
-            client => client.GetHrvAsync(Day));
+        HrvChartDTO? result = await GetFixtureAsync("hrv", "/hrv-service/hrv/2026-01-05", client =>
+            client.GetHrvAsync(Day)
+        );
 
         Assert.NotNull(result);
         HrvReadingDTO reading = Assert.Single(result.HrvReadings);
@@ -106,10 +106,9 @@ public class WellnessTests
     [InlineData(false, "")]
     public async Task GetDailySleepAsync_ReturnsSleepWithOptionalDate(bool dated, string query)
     {
-        DailySleepDTO sleep = await GetFixtureAsync(
-            "sleep",
-            "/sleep-service/sleep/dailySleep" + query,
-            client => client.GetDailySleepAsync(dated ? Day : null));
+        DailySleepDTO sleep = await GetFixtureAsync("sleep", "/sleep-service/sleep/dailySleep" + query, client =>
+            client.GetDailySleepAsync(dated ? Day : null)
+        );
 
         Assert.Equal(27000, sleep.SleepTimeSeconds);
         Assert.Equal(new DateTimeOffset(2026, 1, 4, 22, 0, 0, TimeSpan.Zero), sleep.SleepStartTimestampGMT);
@@ -129,12 +128,14 @@ public class WellnessTests
         IReadOnlyList<DailySleepDTO> days = await GetFixtureAsync(
             "sleep-summaries",
             "/sleep-service/sleep/dailySleepSummariesByDate" + query,
-            client => client.GetDailySleepSummariesAsync(withStart ? Start : null, End));
+            client => client.GetDailySleepSummariesAsync(withStart ? Start : null, End)
+        );
 
         Assert.Collection(
             days,
             day => Assert.Equal(28800, day.SleepTimeSeconds),
-            day => Assert.Equal(25200, day.SleepTimeSeconds));
+            day => Assert.Equal(25200, day.SleepTimeSeconds)
+        );
     }
 
     // T004-TC05
@@ -146,9 +147,11 @@ public class WellnessTests
         IReadOnlyList<BodyBatteryDailyReportDTO> reports = await GetFixtureAsync(
             "battery",
             "/wellness-service/wellness/bodyBattery/reports/daily" + query,
-            client => filtered
-                ? client.GetBodyBatteryDailyReportAsync(Start, End, 2)
-                : client.GetBodyBatteryDailyReportAsync(null, null, null));
+            client =>
+                filtered
+                    ? client.GetBodyBatteryDailyReportAsync(Start, End, 2)
+                    : client.GetBodyBatteryDailyReportAsync(null, null, null)
+        );
 
         BodyBatteryDailyReportDTO report = Assert.Single(reports);
         Assert.Equal(Day, report.Date);
@@ -167,7 +170,8 @@ public class WellnessTests
         DailySpO2AndAcclimationDTO result = await GetFixtureAsync(
             "spo2",
             "/wellness-service/wellness/daily/spo2acclimation/2026-01-05",
-            client => client.GetSpo2AcclimationAsync(Day));
+            client => client.GetSpo2AcclimationAsync(Day)
+        );
 
         Assert.Equal(97.5, result.AverageSpO2);
         Assert.Equal("spo2", Assert.Single(result.SpO2SingleValuesDescriptorList).Spo2ValueDescriptorKey);
@@ -187,7 +191,8 @@ public class WellnessTests
         DailyHeartRateDTO result = await GetFixtureAsync(
             "heart-rate",
             "/wellness-service/wellness/dailyHeartRate" + query,
-            client => client.GetDailyHeartRateAsync(dated ? Day : null));
+            client => client.GetDailyHeartRateAsync(dated ? Day : null)
+        );
 
         Assert.Equal(Day, result.CalendarDate?.LocalDate);
         Assert.Equal(new DateTimeOffset(2026, 1, 5, 0, 0, 0, TimeSpan.Zero), result.StartTimestampGMT?.Date);
@@ -206,7 +211,8 @@ public class WellnessTests
         DailyNutritionSummaryDTO result = await GetFixtureAsync(
             "food",
             "/nutrition-service/food/logs/2026-01-05" + query,
-            client => filtered ? client.GetFoodLogsAsync(Day, true, false, true, 42) : client.GetFoodLogsAsync(Day));
+            client => filtered ? client.GetFoodLogsAsync(Day, true, false, true, 42) : client.GetFoodLogsAsync(Day)
+        );
 
         Assert.Equal("2026-01-05", result.MealDate);
         Assert.Equal(30, result.DayStartTime?.Minute);
@@ -234,7 +240,8 @@ public class WellnessTests
         DailyNutritionSummaryDTO result = await GetFixtureAsync(
             "food-serving-null",
             "/nutrition-service/food/logs/2026-01-05",
-            client => client.GetFoodLogsAsync(Day));
+            client => client.GetFoodLogsAsync(Day)
+        );
 
         FoodDTO food = Assert.Single(result.LoggedFoodsWithServingSizes);
         Assert.Null(Assert.Single(food.NutritionContents).Calories);
@@ -247,7 +254,8 @@ public class WellnessTests
         DailyNutritionSummaryDTO result = await GetFixtureAsync(
             "food-logged-null",
             "/nutrition-service/food/logs/2026-01-05",
-            client => client.GetFoodLogsAsync(Day));
+            client => client.GetFoodLogsAsync(Day)
+        );
 
         MealDetailsDTO details = Assert.Single(result.MealDetails);
         Assert.Null(Assert.Single(details.LoggedFoods).NutritionContent.Calories);
@@ -260,7 +268,8 @@ public class WellnessTests
         DailyNutritionSummaryDTO result = await GetFixtureAsync(
             "food-meal-null",
             "/nutrition-service/food/logs/2026-01-05",
-            client => client.GetFoodLogsAsync(Day));
+            client => client.GetFoodLogsAsync(Day)
+        );
 
         Assert.Null(Assert.Single(result.MealDetails).Meal);
         PropertyInfo? meal = typeof(MealDetailsDTO).GetProperty(nameof(MealDetailsDTO.Meal));
@@ -278,7 +287,8 @@ public class WellnessTests
         IReadOnlyList<FitnessAgeDTO> ages = await GetFixtureAsync(
             "fitness-age",
             "/fitnessage-service/fitnessage/v2/2026-01-05" + query,
-            client => client.GetFitNessageAsync(Day, fullHistoryScan));
+            client => client.GetFitNessageAsync(Day, fullHistoryScan)
+        );
 
         FitnessAgeDTO age = Assert.Single(ages);
         Assert.Equal(37.5, age.FitnessAge);
@@ -366,7 +376,8 @@ public class WellnessTests
             await GetFixtureAsync(
                 "food",
                 "/nutrition-service/food/logs/2026-01-05?includeMedia=false&mealId=5000000000",
-                client => client.GetFoodLogsAsync(Day, includeMedia: false, mealId: 5000000000L));
+                client => client.GetFoodLogsAsync(Day, includeMedia: false, mealId: 5000000000L)
+            );
         }
         finally
         {
