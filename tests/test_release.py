@@ -1,5 +1,6 @@
 """Offline behavioral tests for scripts/release.py (task T002; required cases
-TC01-TC09, plus added TC10-TC11 CLI-wiring and namespace-guard coverage).
+TC01-TC09, plus added TC10-TC11 CLI-wiring and namespace-guard coverage, plus
+the T003 standalone-publish-profile committed case, T003-TC05).
 
 The suite loads scripts/release.py by path (no package install) and exercises every
 subcommand against synthetic fixtures only: no network, no Garmin credentials, no
@@ -16,6 +17,7 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 import zipfile
 
 spec = importlib.util.spec_from_file_location(
@@ -286,6 +288,24 @@ class CommandLineTests(unittest.TestCase):
                                 capture_output=True, text=True, timeout=60)
         self.assertNotEqual(0, result.returncode)
         self.assertIn("Expected vMAJOR.MINOR.PATCH", result.stderr)
+
+
+class PublishProfileTests(unittest.TestCase):
+    def test_standalone_publish_profile_is_committed(self):
+        # T003-TC05 (AC3): the standalone publish profile must be committed with the
+        # required properties — a missing or altered profile silently breaks the
+        # single-file self-contained contract the release pipeline relies on (RD03, R1).
+        profile = release.ROOT / "src/Garmin.Cli/Properties/PublishProfiles/Standalone.pubxml"
+        self.assertTrue(profile.is_file(), "The standalone publish profile must be committed, not ignored.")
+        properties = ET.parse(profile).getroot().find("PropertyGroup")
+        for name in ("SelfContained", "PublishSingleFile", "IncludeNativeLibrariesForSelfExtract"):
+            with self.subTest(property=name):
+                self.assertEqual("true", properties.findtext(name))
+        for name in ("PublishTrimmed", "PublishAot", "PublishDocumentationFiles"):
+            with self.subTest(property=name):
+                self.assertEqual("false", properties.findtext(name))
+        with self.subTest(property="DebugType"):
+            self.assertEqual("embedded", properties.findtext("DebugType"))
 
 
 if __name__ == "__main__":
