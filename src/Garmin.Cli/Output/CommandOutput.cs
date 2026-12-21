@@ -48,6 +48,17 @@ internal sealed class CommandOutput
         _writer.WriteLine(JsonSerializer.Serialize(new { data }, JsonOptions));
     }
 
+    /// <summary>
+    /// Writes the no-data success token <c>{ "data":null }</c> (decision D031): a successful
+    /// no-data response (HTTP 204 per D028) carries an explicit null payload. Only valid in
+    /// JSON mode; human-mode commands render their own no-data line.
+    /// </summary>
+    public void WriteNoData()
+    {
+        EnsureJsonMode(nameof(WriteNoData));
+        _writer.WriteLine("{\"data\":null}");
+    }
+
     /// <summary>Writes one plain line in human mode; throws in JSON mode to protect the contract.</summary>
     public void WriteLine(string text)
     {

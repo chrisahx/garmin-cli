@@ -44,5 +44,54 @@ internal static class CommandTree
                 activities.AddCommand<ActivitySummaryCommand>("summary")
                     .WithDescription("Show wellness activity summaries for a date range.");
             });
+
+        // T010: the health-stats surface (D014) — usersummary, body-metrics and HRV commands.
+        configurator.AddBranch(
+            "stats",
+            stats =>
+            {
+                stats.AddCommand<StatsStepsCommand>("steps")
+                    .WithDescription("Show daily step totals, distances and goals for a date range.");
+                stats.AddCommand<StatsStressCommand>("stress")
+                    .WithDescription("Show daily stress levels and durations for a date range.");
+                stats.AddCommand<StatsHydrationCommand>("hydration")
+                    .WithDescription("Show daily hydration totals and goals for a date range.");
+                stats.AddCommand<StatsDailyCommand>("daily")
+                    .WithDescription("Show the daily wellness summary; --date selects a calendar date.");
+                stats.AddCommand<StatsDailiesCommand>("dailies")
+                    .WithDescription("Show V2 daily wellness summaries; only the range options you set are sent.");
+            });
+
+        configurator.AddBranch(
+            "weight",
+            weight =>
+            {
+                weight.AddCommand<WeightAllCommand>("all")
+                    .WithDescription("Show all weight measurements in a date range.");
+                weight.AddCommand<WeightRangeCommand>("range")
+                    .WithDescription(
+                        "Show daily weight summaries and averages for a date range; "
+                        + "--include-all also returns every individual measurement.");
+            });
+
+        configurator.AddCommand<GoalsCommand>("goals")
+            .WithDescription("Show effective weight goals for a date range.");
+
+        configurator.AddCommand<HrZonesCommand>("hr-zones")
+            .WithDescription(
+                "Show heart rate zones by sport; --generate-defaults asks the service to "
+                + "generate default-based zones.");
+        configurator.AddCommand<MaxMetCommand>("maxmet")
+            .WithDescription("Show daily MaxMet data; --sport is repeatable to filter by sport.");
+
+        configurator.AddBranch(
+            "hrv",
+            hrv =>
+            {
+                hrv.AddCommand<HrvRangeCommand>("range")
+                    .WithDescription("Show daily HRV summaries for a date range.");
+                hrv.AddCommand<HrvDayCommand>("day")
+                    .WithDescription("Show the overnight HRV readings for a single day.");
+            });
     }
 }
