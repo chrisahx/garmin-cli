@@ -123,7 +123,9 @@ fi
         command = self.bin / "garmin"
         self.assertTrue(command.is_symlink())
         bundle = command.resolve()
-        self.assertEqual(self.bin / ".garmin-bundles", bundle.parent.parent)
+        # install.sh canonicalizes the install dir with pwd -P; on macOS $TMPDIR is under /var,
+        # a symlink to /private/var, so compare resolved paths on both sides.
+        self.assertEqual((self.bin / ".garmin-bundles").resolve(), bundle.parent.parent)
         self.assertTrue(bundle.parent.name.startswith(f"{TAG}-linux-x64."))
         self.assertEqual("1.2.3", subprocess.check_output([str(command), "--version"], text=True).strip())
         self.assertIn("Installed Garmin v1.2.3", result.stdout)

@@ -11,6 +11,7 @@ permissions:
 jobs:
   test:
     strategy:
+      fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
     runs-on: ${{ matrix.os }}
@@ -28,7 +29,8 @@ jobs:
           # tests/Garmin.Tests/Cli/TempDirectory.cs creates it, and log the owner SID, the
           # current-user SID, and whether they match. Log-and-continue by design: the result
           # is logged, never enforced, so this step cannot fail the job or be conflated with
-          # the (still-expected) dotnet test failure below.
+          # the dotnet test result below. It also logs whether the owner is one of the current
+          # user's groups, which is what the relaxed IsWindowsOwnerOnly check now accepts.
           Add-Type -TypeDefinition @'
           using System;
           using System.IO;
@@ -54,11 +56,20 @@ jobs:
                       {
                           SecurityIdentifier currentUser = identity.User;
                           bool match = owner != null && currentUser != null && currentUser.Equals(owner);
+                          bool inGroups = false;
+                          if (owner != null)
+                          {
+                              foreach (SecurityIdentifier group in identity.Groups)
+                              {
+                                  if (group.Equals(owner)) { inGroups = true; break; }
+                              }
+                          }
                           Console.WriteLine("FUP-R6 owner diagnostic (temp data dir ownership):");
                           Console.WriteLine("  temp data dir     : " + dir);
                           Console.WriteLine("  owner SID         : " + owner);
                           Console.WriteLine("  current user SID  : " + (currentUser == null ? "<null>" : currentUser.ToString()));
                           Console.WriteLine("  owner == current  : " + match);
+                          Console.WriteLine("  owner in groups   : " + inGroups);
                       }
                   }
                   catch (Exception exception)

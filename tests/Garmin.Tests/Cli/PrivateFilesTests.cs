@@ -119,6 +119,23 @@ public sealed class PrivateFilesTests
     }
 
     [Fact]
+    public void OwnerIsCurrentUserOrOneOfItsGroups_AcceptsTheUserAndItsGroupsButRejectsForeignOwners()
+    {
+        // GitHub Actions Windows runners create state owned by BUILTIN\Administrators (S-1-5-32-544)
+        // instead of the job user, so a group owner the user belongs to must be acceptable; an
+        // unrelated owner (or no owner) must still be rejected fail-closed.
+        const string user = "S-1-5-21-111111111-222222222-333333333-1000";
+        const string administrators = "S-1-5-32-544";
+        const string foreignUser = "S-1-5-21-111111111-222222222-333333333-1001";
+        string[] groups = [administrators, "S-1-5-32-545", "S-1-1-0"];
+
+        Assert.True(PrivateFiles.OwnerIsCurrentUserOrOneOfItsGroups(user, user, groups));
+        Assert.True(PrivateFiles.OwnerIsCurrentUserOrOneOfItsGroups(user, administrators, groups));
+        Assert.False(PrivateFiles.OwnerIsCurrentUserOrOneOfItsGroups(user, foreignUser, groups));
+        Assert.False(PrivateFiles.OwnerIsCurrentUserOrOneOfItsGroups(user, null, groups));
+    }
+
+    [Fact]
     public void EnsurePrivateDirectory_CreatesDirectoryWithOwnerOnlyMode()
     {
         using TempDirectory temp = new();

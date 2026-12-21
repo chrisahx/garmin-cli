@@ -1,3 +1,4 @@
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
 using System.Security.AccessControl;
@@ -431,10 +432,23 @@ internal static class PrivateFiles
     private static bool IsWindowsOwnerOnly(FileSystemSecurity security, string path)
     {
         SecurityIdentifier currentUser = CurrentUserSid();
-        if (!currentUser.Equals(security.GetOwner(typeof(SecurityIdentifier))))
+        using WindowsIdentity identity = WindowsIdentity.GetCurrent();
+        SecurityIdentifier? owner = security.GetOwner(typeof(SecurityIdentifier)) as SecurityIdentifier;
+        if (
+            !OwnerIsCurrentUserOrOneOfItsGroups(
+                currentUser.Value,
+                owner?.Value,
+                identity.Groups.Select(group => group.Value)
+            )
+        )
         {
-            // Never attempt to repair another user's file or directory.
-            throw new KeySecurityException($"'{path}' is not owned by the current user.");
+            // Never attempt to repair another user's file or directory. A group owner the user
+            // belongs to is acceptable (e.g. BUILTIN\Administrators on GitHub Actions Windows
+            // runners): the protected, current-user-only ACL below still restricts access, and
+            // only members of the owning group — which include this user — hold owner rights.
+            throw new KeySecurityException(
+                $"'{path}' is not owned by the current user or one of the groups the user belongs to."
+            );
         }
 
         if (!security.AreAccessRulesProtected)
@@ -515,6 +529,41 @@ internal static class PrivateFiles
                 throw new KeySecurityException($"Refusing to use symlinked or reparse path component '{current}'.");
             }
         }
+    }
+
+    /// <summary>
+    /// Pure SID-membership logic behind the ownership check (no platform-specific calls, so it is
+    /// covered on any OS): the owner must be the current user or one of the groups the user belongs
+    /// to. Hosts such as GitHub Actions Windows runners create objects owned by BUILTIN\Administrators
+    /// rather than the job user; a group owner the user belongs to is acceptable because the caller
+    /// still enforces a protected, current-user-only ACL, and only members of the owning group —
+    /// which include this user — can exercise owner rights on the object.
+    /// </summary>
+    internal static bool OwnerIsCurrentUserOrOneOfItsGroups(
+        string currentUserSid,
+        string? ownerSid,
+        IEnumerable<string> groupSids
+    )
+    {
+        if (ownerSid is null)
+        {
+            return false;
+        }
+
+        if (string.Equals(currentUserSid, ownerSid, StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        foreach (string groupSid in groupSids)
+        {
+            if (string.Equals(groupSid, ownerSid, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     [SupportedOSPlatform("windows")]
