@@ -54,7 +54,11 @@ internal sealed class FakeNativeTokenStore : INativeTokenStore
             return corrupted;
         }
 
-        return value;
+        // Hand out a fresh copy, mirroring the real stores (Latchkey marshals, file reads allocate):
+        // TokenKeys documents that ownership of a returned key transfers to the caller, which may
+        // zeroize it after use. Returning the internal array would let a caller's zeroization
+        // corrupt the fake's own storage.
+        return (byte[])value.Clone();
     }
 
     public string? LastDeleteAttempt { get; private set; }
