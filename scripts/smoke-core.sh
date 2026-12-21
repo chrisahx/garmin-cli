@@ -26,25 +26,41 @@
 #   outside the packed nupkg cannot be resolved. Non-zero exit is BY DESIGN in
 #   this mode; it is the recorded evidence for TC02.
 #
-# Usage: bash scripts/smoke-core.sh [--negative]
+# Optional --version X.Y.Z packs Garmin.Core at that version instead of the csproj
+# version (passed through to the internal dotnet pack), so release-core.yml can prove
+# an independent consumer verifies the actual released package (RD08). Default and
+# --negative behavior are unchanged.
+#
+# Usage: bash scripts/smoke-core.sh [--version X.Y.Z] [--negative]
 # Requires: bash, dotnet SDK pinned by global.json, standard coreutils.
 # Portable to Linux and macOS (no GNU-only tools; bash 3.2 compatible).
 
 set -euo pipefail
 
 MODE="positive"
-case "${1:-}" in
-    "") ;;
-    --negative) MODE="negative" ;;
-    *)
-        echo "usage: $0 [--negative]" >&2
-        exit 2
-        ;;
-esac
-if [ "$#" -gt 1 ]; then
-    echo "usage: $0 [--negative]" >&2
+PACK_VERSION=""
+usage() {
+    echo "usage: $0 [--version X.Y.Z] [--negative]" >&2
     exit 2
-fi
+}
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --negative)
+            MODE="negative"
+            shift
+            ;;
+        --version)
+            if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+                usage
+            fi
+            PACK_VERSION="$2"
+            shift 2
+            ;;
+        *)
+            usage
+            ;;
+    esac
+done
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 CORE_PROJECT="$REPO_ROOT/src/Garmin.Core/Garmin.Core.csproj"
@@ -82,7 +98,11 @@ echo "== smoke-core: mode=$MODE =="
 # ---------------------------------------------------------------------------
 echo "-- packing Garmin.Core"
 cd "$REPO_ROOT"
-dotnet pack "$CORE_PROJECT" -c Release -o "$WORKSPACE/pkg" >/dev/null
+if [ -n "$PACK_VERSION" ]; then
+    dotnet pack "$CORE_PROJECT" -c Release -p:Version="$PACK_VERSION" -o "$WORKSPACE/pkg" >/dev/null
+else
+    dotnet pack "$CORE_PROJECT" -c Release -o "$WORKSPACE/pkg" >/dev/null
+fi
 
 shopt -s nullglob
 packed_nupkgs=("$WORKSPACE"/pkg/Garmin.Core.*.nupkg)

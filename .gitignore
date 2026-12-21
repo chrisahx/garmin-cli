@@ -23,3 +23,7 @@ coverage*.xml
 # OS files
 .DS_Store
 Thumbs.db
+
+# Workflow and smoke output directories
+artifacts/
+dist/
