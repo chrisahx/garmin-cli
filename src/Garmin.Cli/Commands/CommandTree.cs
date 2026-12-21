@@ -93,5 +93,40 @@ internal static class CommandTree
                 hrv.AddCommand<HrvDayCommand>("day")
                     .WithDescription("Show the overnight HRV readings for a single day.");
             });
+
+        // T011: the sleep/wellness, women's health and profile surface (D014).
+        configurator.AddBranch(
+            "sleep",
+            sleep =>
+            {
+                sleep.AddCommand<SleepDayCommand>("day")
+                    .WithDescription("Show the daily sleep summary; --date selects a calendar date.");
+                sleep.AddCommand<SleepSummariesCommand>("summaries")
+                    .WithDescription("Show nightly sleep summaries; only the range options you set are sent.");
+            });
+
+        configurator.AddCommand<BodyBatteryCommand>("body-battery")
+            .WithDescription("Show daily body battery reports; only the range options you set are sent.");
+        configurator.AddCommand<Spo2Command>("spo2")
+            .WithDescription("Show the SpO2 acclimation summary for a calendar date.");
+        configurator.AddCommand<HeartRateCommand>("heart-rate")
+            .WithDescription("Show the daily heart rate summary; --date selects a calendar date.");
+        configurator.AddCommand<NutritionCommand>("nutrition")
+            .WithDescription("Show nutrition logs for a date; only the flags you set are sent.");
+        configurator.AddCommand<FitNessageCommand>("fitnessage")
+            .WithDescription("Show fitness age for a calendar date; --full-history-scan forces a full scan.");
+
+        configurator.AddBranch(
+            "cycle",
+            cycle =>
+            {
+                cycle.AddCommand<CycleDayViewCommand>("dayview")
+                    .WithDescription("Show the detailed menstrual cycle view for a calendar date.");
+                cycle.AddCommand<CycleSummaryCommand>("summary")
+                    .WithDescription("Show the menstrual cycle summary for a calendar date.");
+            });
+
+        configurator.AddCommand<ProfileCommand>("profile")
+            .WithDescription("Show the user profile settings.");
     }
 }
