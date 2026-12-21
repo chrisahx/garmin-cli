@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text.Json;
 using Garmin.Cli.Auth;
 using Garmin.Cli.Commands;
@@ -12,8 +13,9 @@ namespace Garmin.Cli;
 /// <summary>
 /// Wires the CLI runtime (decisions D005/D012): builds the service graph, bridges Microsoft
 /// dependency injection into Spectre.Console.Cli, strips the global <c>--json</c> flag before
-/// Spectre sees the arguments, runs the command tree and maps every escaping exception to the
-/// documented exit-code contract (D013).
+/// Spectre sees the arguments, registers the assembly version for the global <c>--version</c>
+/// option (RD02), runs the command tree and maps every escaping exception to the documented
+/// exit-code contract (D013).
 /// </summary>
 /// <remarks>
 /// All host-dependent values (environment, clock, interactivity, prompts, HTTP, native store)
@@ -113,6 +115,9 @@ internal sealed class CliApplication
                 // Exception handling belongs to the D013 contract, not to Spectre's renderer.
                 config.Settings.PropagateExceptions = true;
                 config.Settings.ApplicationName = "garmin";
+
+                // Spectre answers the global --version option before any command executes (RD02).
+                config.SetApplicationVersion(ResolveApplicationVersion());
                 CommandTree.Register(config);
             });
 
@@ -124,6 +129,39 @@ internal sealed class CliApplication
         {
             return output.WriteFailure(exception);
         }
+    }
+
+    /// <summary>
+    /// The version the global <c>--version</c> option reports (RD02): the assembly's
+    /// <see cref="AssemblyInformationalVersionAttribute"/> with any <c>+sourceRevision</c> suffix
+    /// removed, so <c>dotnet publish -p:Version=X.Y.Z</c> yields an executable that prints
+    /// exactly X.Y.Z.
+    /// </summary>
+    internal static string ResolveApplicationVersion()
+    {
+        string? informationalVersion = typeof(CliApplication)
+            .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion;
+        return VersionWithoutSourceRevision(informationalVersion);
+    }
+
+    /// <summary>
+    /// Strips the <c>+sourceRevision</c> suffix from an informational version. The SDK always
+    /// emits the attribute when <c>Version</c> is set, so a missing or empty value means a broken
+    /// build; it fails through the D013 contract (one clean error line, no stack trace) instead of
+    /// degrading to a version-less CLI, because the release pipeline validates <c>--version</c>.
+    /// </summary>
+    internal static string VersionWithoutSourceRevision(string? informationalVersion)
+    {
+        if (string.IsNullOrWhiteSpace(informationalVersion))
+        {
+            throw new InvalidOperationException(
+                "The garmin assembly has no informational version; rebuild with -p:Version=<version>."
+            );
+        }
+
+        int sourceRevisionSeparator = informationalVersion.IndexOf('+');
+        return sourceRevisionSeparator < 0 ? informationalVersion : informationalVersion[..sourceRevisionSeparator];
     }
 
     /// <summary>
