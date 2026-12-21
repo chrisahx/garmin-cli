@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Net;
+using System.Reflection;
+using System.Text.Json;
 using Garmin.Core;
 using Garmin.Core.Models;
 
@@ -33,11 +35,12 @@ public class WellnessTests
     [Fact]
     public async Task GetHrvDailyAsync_ReturnsSummariesForRange()
     {
-        HrvDailySummaryDTO result = await GetFixtureAsync(
+        HrvDailySummaryDTO? result = await GetFixtureAsync(
             "hrv-daily",
             "/hrv-service/hrv/daily/2026-01-01/2026-01-07",
             client => client.GetHrvDailyAsync(Start, End));
 
+        Assert.NotNull(result);
         Assert.Equal(5000000000L, result.UserProfilePk);
         HrvSummaryDTO summary = Assert.Single(result.HrvSummaries);
         Assert.Equal(56, summary.WeeklyAvg);
@@ -49,14 +52,52 @@ public class WellnessTests
     [Fact]
     public async Task GetHrvAsync_ReturnsReadingsForDay()
     {
-        HrvChartDTO result = await GetFixtureAsync(
+        HrvChartDTO? result = await GetFixtureAsync(
             "hrv",
             "/hrv-service/hrv/2026-01-05",
             client => client.GetHrvAsync(Day));
 
+        Assert.NotNull(result);
         HrvReadingDTO reading = Assert.Single(result.HrvReadings);
         Assert.Equal(55, reading.HrvValue);
         Assert.Equal("2026-01-05T02:05:00.000", reading.ReadingTimeGMT);
+    }
+
+    // T004-TC13
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Hrv_NoContent_ReturnsNull(bool range)
+    {
+        using var handler = new FakeHttpMessageHandler();
+        using var response = new HttpResponseMessage(HttpStatusCode.NoContent);
+        handler.EnqueueResponse(response);
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, new MockTokenProvider("token"));
+
+        if (range)
+        {
+            Assert.Null(await client.GetHrvDailyAsync(Start, End));
+        }
+        else
+        {
+            Assert.Null(await client.GetHrvAsync(Day));
+        }
+    }
+
+    // T004-TC14
+    [Theory]
+    [InlineData("")]
+    [InlineData("{")]
+    [InlineData("null")]
+    public async Task Hrv_InvalidOkResponse_ThrowsJsonException(string json)
+    {
+        using var handler = new FakeHttpMessageHandler();
+        handler.EnqueueJson(json);
+        using var httpClient = handler.CreateClient();
+        var client = new GarminClient(httpClient, new MockTokenProvider("token"));
+
+        await Assert.ThrowsAsync<JsonException>(() => client.GetHrvAsync(Day));
     }
 
     // T004-TC03
@@ -175,13 +216,56 @@ public class WellnessTests
         Assert.Equal("0", Assert.Single(food.FoodImages).ImageType);
         Assert.Equal(80, Assert.Single(food.NutritionContents).Calories);
         MealDetailsDTO details = Assert.Single(result.MealDetails);
+        Assert.NotNull(details.Meal);
         Assert.Equal("Breakfast", details.Meal.MealName);
         Assert.Equal(4.5, details.MealNutritionContent.Protein);
         LoggedFoodDTO logged = Assert.Single(details.LoggedFoods);
         Assert.Equal(1.5, logged.ServingQty);
+        Assert.Equal(80, logged.NutritionContent.Calories);
         Assert.Equal("piece", logged.NutritionContent.ServingUnit);
         Assert.Equal(new TimeOnly(8, 0), logged.MealTime);
         Assert.Equal(TimeSpan.FromHours(-7), logged.MealDateTimeWithOffset?.Offset);
+    }
+
+    // T004-TC15
+    [Fact]
+    public async Task GetFoodLogsAsync_AllowsNullServingSizeCalories()
+    {
+        DailyNutritionSummaryDTO result = await GetFixtureAsync(
+            "food-serving-null",
+            "/nutrition-service/food/logs/2026-01-05",
+            client => client.GetFoodLogsAsync(Day));
+
+        FoodDTO food = Assert.Single(result.LoggedFoodsWithServingSizes);
+        Assert.Null(Assert.Single(food.NutritionContents).Calories);
+    }
+
+    // T004-TC16
+    [Fact]
+    public async Task GetFoodLogsAsync_AllowsNullLoggedCalories()
+    {
+        DailyNutritionSummaryDTO result = await GetFixtureAsync(
+            "food-logged-null",
+            "/nutrition-service/food/logs/2026-01-05",
+            client => client.GetFoodLogsAsync(Day));
+
+        MealDetailsDTO details = Assert.Single(result.MealDetails);
+        Assert.Null(Assert.Single(details.LoggedFoods).NutritionContent.Calories);
+    }
+
+    // T004-TC17
+    [Fact]
+    public async Task GetFoodLogsAsync_NullMeal_MatchesNullablePublicContract()
+    {
+        DailyNutritionSummaryDTO result = await GetFixtureAsync(
+            "food-meal-null",
+            "/nutrition-service/food/logs/2026-01-05",
+            client => client.GetFoodLogsAsync(Day));
+
+        Assert.Null(Assert.Single(result.MealDetails).Meal);
+        PropertyInfo? meal = typeof(MealDetailsDTO).GetProperty(nameof(MealDetailsDTO.Meal));
+        Assert.NotNull(meal);
+        Assert.Equal(NullabilityState.Nullable, new NullabilityInfoContext().Create(meal).ReadState);
     }
 
     // T004-TC09

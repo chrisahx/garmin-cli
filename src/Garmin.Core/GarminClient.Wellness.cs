@@ -5,18 +5,21 @@ namespace Garmin.Core;
 
 public partial class GarminClient
 {
-    public Task<HrvDailySummaryDTO> GetHrvDailyAsync(
+    /// <remarks>Returns null when the service reports no data (HTTP 204).</remarks>
+    public Task<HrvDailySummaryDTO?> GetHrvDailyAsync(
         DateOnly fromDate,
         DateOnly toDate,
         CancellationToken cancellationToken = default)
     {
         string path = $"/hrv-service/hrv/daily/{WellnessDate(fromDate)}/{WellnessDate(toDate)}";
-        return Transport.GetAsync<HrvDailySummaryDTO>(path, cancellationToken);
+        return Transport.GetOptionalAsync<HrvDailySummaryDTO>(path, cancellationToken);
     }
 
-    public Task<HrvChartDTO> GetHrvAsync(DateOnly calendarDate, CancellationToken cancellationToken = default)
+    /// <remarks>Returns null when the service reports no data (HTTP 204).</remarks>
+    public Task<HrvChartDTO?> GetHrvAsync(DateOnly calendarDate, CancellationToken cancellationToken = default)
     {
-        return Transport.GetAsync<HrvChartDTO>($"/hrv-service/hrv/{WellnessDate(calendarDate)}", cancellationToken);
+        return Transport.GetOptionalAsync<HrvChartDTO>(
+            $"/hrv-service/hrv/{WellnessDate(calendarDate)}", cancellationToken);
     }
 
     public Task<DailySleepDTO> GetDailySleepAsync(DateOnly? date = null, CancellationToken cancellationToken = default)

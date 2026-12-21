@@ -38,6 +38,23 @@ internal sealed class GarminTransport
         });
     }
 
+    /// <summary>Returns null only for HTTP 204; otherwise requires a JSON result.</summary>
+    internal Task<T?> GetOptionalAsync<T>(string path, CancellationToken cancellationToken = default)
+        where T : class
+    {
+        return SendAuthorizedGetAsync<T?>(path, cancellationToken, async (response, deadlineToken) =>
+        {
+            if (response.StatusCode == System.Net.HttpStatusCode.NoContent)
+            {
+                return null;
+            }
+
+            Stream stream = await response.Content.ReadAsStreamAsync(deadlineToken);
+            return await JsonSerializer.DeserializeAsync<T>(stream, JsonOptions, deadlineToken)
+                ?? throw new JsonException("Expected a non-null JSON response.");
+        });
+    }
+
     /// <summary>Performs an authenticated GET and returns the raw response content (non-JSON payloads, e.g. file downloads).</summary>
     internal Task<byte[]> GetBytesAsync(string path, CancellationToken cancellationToken = default)
     {

@@ -832,7 +832,7 @@ public sealed record NutritionContentDTO
     public double? Calcium { get; init; }
 
     [JsonPropertyName("calories")]
-    public required int Calories { get; init; }
+    public required int? Calories { get; init; }
 
     [JsonPropertyName("carbs")]
     public double? Carbs { get; init; }
@@ -905,7 +905,7 @@ public sealed record MealDetailsDTO
     } = Array.Empty<LoggedFoodDTO>();
 
     [JsonPropertyName("meal")]
-    public required MealDTO Meal { get; init; }
+    public required MealDTO? Meal { get; init; }
 
     [JsonPropertyName("mealNutritionContent")]
     public required ThinNutritionContentDTO MealNutritionContent { get; init; }
