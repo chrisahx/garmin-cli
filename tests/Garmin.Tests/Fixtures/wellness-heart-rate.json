@@ -1,0 +1,8 @@
+{
+  "calendarDate": { "localDate": "2026-01-05" },
+  "startTimestampGMT": { "date": "2026-01-05T00:00:00Z" },
+  "restingHeartRate": 59,
+  "heartRateValueDescriptors": [{ "index": 0, "key": "bpm" }],
+  "heartRateValues": [[{ "value": 64 }]],
+  "abnormalHRValuesArray": []
+}

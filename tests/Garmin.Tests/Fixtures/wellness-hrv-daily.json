@@ -1,0 +1,13 @@
+{
+  "userProfilePk": 5000000000,
+  "hrvSummaries": [
+    {
+      "calendarDate": "2026-01-05",
+      "weeklyAvg": 56,
+      "baseline": { "balancedLow": 45, "markerValue": 0.75 },
+      "status": "BALANCED",
+      "createTimeStamp": "2026-01-05T07:30:00.123",
+      "unknownField": true
+    }
+  ]
+}

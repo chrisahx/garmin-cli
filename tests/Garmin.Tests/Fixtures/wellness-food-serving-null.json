@@ -1,0 +1,9 @@
+{
+  "mealDate": "2026-01-05",
+  "loggedFoodsWithServingSizes": [
+    {
+      "foodMetaData": { "foodName": "Toast", "languageCode": "EN", "regionCode": "US" },
+      "nutritionContents": [{ "calories": null, "numberOfUnits": 1, "servingUnit": "piece" }]
+    }
+  ]
+}

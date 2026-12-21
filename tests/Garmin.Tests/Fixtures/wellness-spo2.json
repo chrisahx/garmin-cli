@@ -1,0 +1,9 @@
+{
+  "averageSpO2": 97.5,
+  "spO2SingleValuesDescriptorList": [{ "spo2ValueDescriptorIndex": 0, "spo2ValueDescriptorKey": "spo2" }],
+  "spO2SingleValues": [[{ "value": 98 }]],
+  "spO2HourlyAveragesDescriptorList": [{ "spo2ValueDescIndex": 0, "spo2ValueDescKey": "average" }],
+  "spO2HourlyAverages": [[{ "value": 97 }]],
+  "monitoringEnvironmentValuesDescriptorList": [{ "monEnvValueDescIndex": 0, "monEnvValueDescKey": "level" }],
+  "monitoringEnvironmentValues": [[{ "value": 2 }]]
+}
