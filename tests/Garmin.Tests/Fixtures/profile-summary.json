@@ -1,0 +1,45 @@
+{
+  "analysis": {
+    "cycleTypeAnalysis": {
+      "cycleLengthDeviationDays": -1,
+      "cycleStartDate": { "localDate": "2026-01-01" },
+      "cycleType": "regular",
+      "cycleVariability": 2,
+      "cycleVariabilityClassifier": "low",
+      "follicularLengthDeviationDays": 1,
+      "hasAmenorrhea": false,
+      "isAtypical": false,
+      "lutealLengthDeviationDays": -2,
+      "medianCycleLength": 28,
+      "medianCycleLengthClassifier": "typical",
+      "periodLengthDeviationDays": 0,
+      "prolongedPeriods": 1,
+      "prolongedPeriodsClassifier": "rare"
+    },
+    "perimenopauseDetected": false
+  },
+  "currentPhase": 1,
+  "cycleType": "regular",
+  "dayInCycle": 5,
+  "daysUntilNextPhase": 1,
+  "deliveryDate": null,
+  "dueDate": null,
+  "educationContentMod": 3,
+  "endDate": { "localDate": "2026-01-28" },
+  "feedbackPhrase": "example",
+  "fertileWindowStart": 10,
+  "isSkinTempMct": true,
+  "lengthOfCurrentPhase": 5,
+  "lengthOfFertileWindow": 6,
+  "lutealPhaseStart": 15,
+  "numberOfWeek": null,
+  "overlapCycleList": [
+    { "periodLength": 4, "startDate": { "localDate": "2026-01-27" } }
+  ],
+  "periodLength": 5,
+  "predictedCycle": false,
+  "predictedCycleLength": 28,
+  "predictedOvulationDate": { "localDate": "2026-01-14" },
+  "pregnancyCycle": false,
+  "startDate": { "localDate": "2026-01-01" }
+}

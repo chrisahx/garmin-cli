@@ -1,0 +1,44 @@
+{
+  "displayName": "Alex Mercer",
+  "preferredLocale": "en-US",
+  "measurementSystem": "metric",
+  "firstDayOfWeek": {
+    "dayId": 1,
+    "dayName": "MONDAY",
+    "sortOrder": 1,
+    "isPossibleFirstDay": false
+  },
+  "numberFormat": "decimal_dot",
+  "timeFormat": {
+    "formatId": 900000000000000001,
+    "formatKey": "h12",
+    "minFraction": 0,
+    "maxFraction": 0,
+    "groupingUsed": false,
+    "displayFormat": "h:mm a"
+  },
+  "dateFormat": {
+    "formatId": 900000000000000002,
+    "formatKey": "MM-dd-yyyy",
+    "minFraction": 0,
+    "maxFraction": 0,
+    "groupingUsed": false,
+    "displayFormat": "MM-dd-yyyy"
+  },
+  "powerFormat": null,
+  "heartRateFormat": null,
+  "timeZone": "Europe/Amsterdam",
+  "hydrationMeasurementUnit": "ml",
+  "hydrationContainers": [
+    { "name": "Bottle", "volume": 500, "unit": "ml" },
+    { "name": "Cup", "volume": 200, "unit": "ml" }
+  ],
+  "glucoseMeasurementUnit": "mg/dL",
+  "golfDistanceUnit": "km",
+  "golfElevationUnit": "m",
+  "golfSpeedUnit": "km/h",
+  "wheelchairModeEnabled": false,
+  "availableTrainingDays": ["MONDAY", "WEDNESDAY"],
+  "preferredLongTrainingDays": ["SATURDAY"],
+  "legacyFlag": true
+}
