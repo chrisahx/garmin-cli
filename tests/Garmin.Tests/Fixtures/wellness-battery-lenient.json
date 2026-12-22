@@ -1,0 +1,18 @@
+[
+  {
+    "date": "2026-12-12",
+    "charged": 42,
+    "drained": 30,
+    "startTimestampGMT": 1797030000,
+    "endTimestampGMT": "",
+    "startTimestampLocal": "2026-12-11 23:00:00",
+    "endTimestampLocal": "2026-12-12T07:00:00+01:00",
+    "bodyBatteryDynamicFeedbackEvent": {
+      "eventTimestampGmt": 1797033600000,
+      "bodyBatteryLevel": "71"
+    },
+    "bodyBatteryActivityEvent": [
+      { "eventType": "SLEEP", "eventStartTimeGmt": "not-a-timestamp", "bodyBatteryImpact": 4 }
+    ]
+  }
+]

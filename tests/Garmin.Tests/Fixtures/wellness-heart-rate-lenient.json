@@ -1,0 +1,7 @@
+{
+  "calendarDate": { "date": 1797030000, "localDate": "2026-12-12" },
+  "startTimestampGMT": { "date": "", "localDate": "2026-12-12" },
+  "endTimestampGMT": { "date": "2026-12-12T00:00:00Z", "localDate": "2026-12-12" },
+  "maxHeartRate": 120,
+  "restingHeartRate": 52
+}

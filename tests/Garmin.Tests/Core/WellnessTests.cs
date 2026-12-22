@@ -138,6 +138,112 @@ public class WellnessTests
         );
     }
 
+    // T001-TC10: the issue's $.sleepStartTimestampGMT failure shape — epoch seconds, empty and
+    // whitespace-only strings, offset-less wall-clock forms and an unexpected kind degrade to
+    // null; parseable values stay exact and non-timestamp fields are unaffected.
+    [Fact]
+    public async Task GetDailySleepAsync_LenientTimestampEncodings_DegradeOrParseWithoutFailing()
+    {
+        DailySleepDTO sleep = await GetFixtureAsync(
+            "sleep-lenient",
+            "/sleep-service/sleep/dailySleep?date=2026-12-12",
+            client => client.GetDailySleepAsync(new DateOnly(2026, 12, 12))
+        );
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), sleep.SleepStartTimestampGMT);
+        Assert.Null(sleep.SleepEndTimestampGMT);
+        Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), sleep.SleepStartTimestampLocal);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 7, 0, 0, TimeSpan.Zero), sleep.SleepEndTimestampLocal);
+        Assert.Null(sleep.AutoSleepStartTimestampGMT);
+        Assert.Null(sleep.AutoSleepEndTimestampGMT);
+        DailyNapDTO nap = Assert.Single(sleep.DailyNapDTOS);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero), nap.NapStartTimestampGMT);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 1, 0, 0, TimeSpan.FromHours(1)), nap.NapEndTimestampGMT);
+        Assert.Null(nap.CreateTimestampGMT);
+        Assert.Equal("2026-12-12", sleep.CalendarDate);
+        Assert.Equal(28800, sleep.SleepTimeSeconds);
+        Assert.Equal(52.5, sleep.AvgHeartRate);
+        Assert.Equal(82, sleep.SleepScores?["overall"].Value);
+    }
+
+    // T001-TC11: the issue's $[0].sleepStartTimestampGMT failure shape — a summaries array mixing
+    // offset-less, epoch and unparseable timestamp values deserializes per item.
+    [Fact]
+    public async Task GetDailySleepSummariesAsync_LenientTimestampEncodings_DegradeOrParseWithoutFailing()
+    {
+        IReadOnlyList<DailySleepDTO> days = await GetFixtureAsync(
+            "sleep-summaries-lenient",
+            "/sleep-service/sleep/dailySleepSummariesByDate?startDate=2026-12-11&endDate=2026-12-12",
+            client => client.GetDailySleepSummariesAsync(new DateOnly(2026, 12, 11), new DateOnly(2026, 12, 12))
+        );
+
+        Assert.Collection(
+            days,
+            day =>
+            {
+                Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), day.SleepStartTimestampGMT);
+                Assert.Equal(new DateTimeOffset(2026, 12, 12, 7, 0, 0, TimeSpan.Zero), day.SleepEndTimestampGMT);
+                Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), day.AutoSleepStartTimestampGMT);
+                Assert.Equal(28800, day.SleepTimeSeconds);
+            },
+            day =>
+            {
+                Assert.Equal(new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero), day.SleepStartTimestampGMT);
+                Assert.Null(day.SleepEndTimestampGMT);
+                Assert.Null(day.SleepStartTimestampLocal);
+                Assert.Equal(25200, day.SleepTimeSeconds);
+            }
+        );
+    }
+
+    // T001-TC14: a non-sleep endpoint (body battery daily report) inherits the same leniency
+    // through the transport chokepoint, including nested event timestamps.
+    [Fact]
+    public async Task GetBodyBatteryDailyReportAsync_LenientTimestampEncodings_DegradeOrParseWithoutFailing()
+    {
+        IReadOnlyList<BodyBatteryDailyReportDTO> reports = await GetFixtureAsync(
+            "battery-lenient",
+            "/wellness-service/wellness/bodyBattery/reports/daily?startDate=2026-12-12&endDate=2026-12-12",
+            client => client.GetBodyBatteryDailyReportAsync(new DateOnly(2026, 12, 12), new DateOnly(2026, 12, 12))
+        );
+
+        BodyBatteryDailyReportDTO report = Assert.Single(reports);
+        Assert.Equal(new DateOnly(2026, 12, 12), report.Date);
+        Assert.Equal(42, report.Charged);
+        Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), report.StartTimestampGMT);
+        Assert.Null(report.EndTimestampGMT);
+        Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), report.StartTimestampLocal);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 7, 0, 0, TimeSpan.FromHours(1)), report.EndTimestampLocal);
+        Assert.Equal(
+            new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero),
+            report.BodyBatteryDynamicFeedbackEvent?.EventTimestampGmt
+        );
+        Assert.Equal("71", report.BodyBatteryDynamicFeedbackEvent?.BodyBatteryLevel);
+        BodyBatteryActivityEventDTO activityEvent = Assert.Single(report.BodyBatteryActivityEvent);
+        Assert.Null(activityEvent.EventStartTimeGmt);
+        Assert.Equal(4, activityEvent.BodyBatteryImpact);
+    }
+
+    // T001-TC15 (added): nested ConnectDate/ConnectTimestamp consumers inherit the leniency —
+    // epoch numbers, empty strings and ISO-Z values inside the nested objects.
+    [Fact]
+    public async Task GetDailyHeartRateAsync_LenientNestedTimestamps_DegradeOrParseWithoutFailing()
+    {
+        DailyHeartRateDTO result = await GetFixtureAsync(
+            "heart-rate-lenient",
+            "/wellness-service/wellness/dailyHeartRate?date=2026-12-12",
+            client => client.GetDailyHeartRateAsync(new DateOnly(2026, 12, 12))
+        );
+
+        Assert.Equal(new DateTimeOffset(2026, 12, 11, 23, 0, 0, TimeSpan.Zero), result.CalendarDate?.Date);
+        Assert.Equal(new DateOnly(2026, 12, 12), result.CalendarDate?.LocalDate);
+        Assert.Null(result.StartTimestampGMT?.Date);
+        Assert.Equal(new DateOnly(2026, 12, 12), result.StartTimestampGMT?.LocalDate);
+        Assert.Equal(new DateTimeOffset(2026, 12, 12, 0, 0, 0, TimeSpan.Zero), result.EndTimestampGMT?.Date);
+        Assert.Equal(120, result.MaxHeartRate);
+        Assert.Equal(52, result.RestingHeartRate);
+    }
+
     // T004-TC05
     [Theory]
     [InlineData(true, "?startDate=2026-01-01&endDate=2026-01-07&chunks=2")]
