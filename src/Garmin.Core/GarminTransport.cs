@@ -11,7 +11,12 @@ namespace Garmin.Core;
 /// </summary>
 internal sealed class GarminTransport
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+    // Lenient Garmin timestamp binding at the single response chokepoint (issue #3): every
+    // DateTimeOffset? property in every payload inherits the converter's rules.
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web)
+    {
+        Converters = { new LenientDateTimeOffsetConverter() },
+    };
 
     /// <summary>
     /// Upper bound on the raw error body appended to the exception message; structured fields

@@ -1,0 +1,16 @@
+[
+  {
+    "calendarDate": "2026-12-11",
+    "sleepTimeSeconds": 28800,
+    "sleepStartTimestampGMT": "2026-12-11 23:00:00.0",
+    "sleepEndTimestampGMT": "2026-12-12 07:00:00.0",
+    "autoSleepStartTimestampGMT": 1797030000
+  },
+  {
+    "calendarDate": "2026-12-12",
+    "sleepTimeSeconds": 25200,
+    "sleepStartTimestampGMT": 1797033600000,
+    "sleepEndTimestampGMT": "not-a-timestamp",
+    "sleepStartTimestampLocal": null
+  }
+]

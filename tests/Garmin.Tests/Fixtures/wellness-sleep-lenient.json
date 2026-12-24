@@ -1,0 +1,21 @@
+{
+  "calendarDate": "2026-12-12",
+  "sleepTimeSeconds": 28800,
+  "sleepStartTimestampGMT": 1797030000,
+  "sleepEndTimestampGMT": "",
+  "sleepStartTimestampLocal": "2026-12-11 23:00:00.0",
+  "sleepEndTimestampLocal": "2026-12-12T07:00:00",
+  "autoSleepStartTimestampGMT": "   ",
+  "autoSleepEndTimestampGMT": true,
+  "sleepQualityTypePK": "normal",
+  "avgHeartRate": 52.5,
+  "sleepScores": { "overall": { "value": 82 } },
+  "dailyNapDTOS": [
+    {
+      "napTimeSec": 600,
+      "napStartTimestampGMT": 1797033600000,
+      "napEndTimestampGMT": "2026-12-12T01:00:00+01:00",
+      "createTimestampGMT": "not-a-timestamp"
+    }
+  ]
+}
